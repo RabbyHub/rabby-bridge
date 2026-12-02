@@ -3,6 +3,8 @@ import { NATIVE_TOKEN, isNative } from '../../protocols.js';
 import type { ParsedBridgeCall } from '../../types.js';
 import { readSelector } from '../../hex.js';
 
+const MANTLE_BRIDGED_ETH = '0xdeaddeaddeaddeaddeaddeaddeaddeaddead1111';
+
 export const readNativeBridge = (data: string, target: string, value: bigint): Partial<ParsedBridgeCall> | undefined => {
   const selector = readSelector(data);
   if (selector === '0x679b6ded') {
@@ -39,11 +41,18 @@ export const readNativeBridge = (data: string, target: string, value: bigint): P
     ], data);
     const opStackChain = ({
       '0x99c9fc46f92e8a1c0dec1b1747d010903e884be1': 10n,
+      '0x81014f44b0a345033bb2b3b21c7a1a308b35feea': 130n,
+      '0x470458c91978d2d929704489ad730dc3e3001113': 480n,
+      '0xeb9bf100225c214efc3e7c651ebbadcf85177607': 1868n,
+      '0x95fc37a27a2f68e3a647cdc081f0a89bb47c3012': 5000n,
       '0x3154cf16ccdb4c6d922629664174b904d80f2c35': 8453n,
+      '0x735adbbe72226bd52e818e7181953f42e3b0ff21': 34443n,
+      '0x88ff1e5b602916615391f55854588efcbb7663f0': 57073n,
     } as Record<string, bigint>)[target];
+    const ethOutputToken = opStackChain === 5000n ? MANTLE_BRIDGED_ETH : NATIVE_TOKEN;
     return { protocolMethod: erc20 ? 'depositERC20To' : 'depositETHTo',
       destinationChainId: opStackChain,
-      receiver: asString(a.to), outputToken: erc20 ? asString(a.remoteToken) : NATIVE_TOKEN,
+      receiver: asString(a.to), outputToken: erc20 ? asString(a.remoteToken) : ethOutputToken,
       minOutputAmount: erc20 ? asBigint(a.amount) : value };
   }
   if (selector === '0x4faa8a26') {
