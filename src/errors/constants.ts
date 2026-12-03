@@ -11,11 +11,6 @@ export const BRIDGE_ERRORS = {
     stage: 'input',
     message: 'Bridge API does not provide a quote list method',
   },
-  DIRECT_PROVIDER_CLIENT_IS_REQUIRED: {
-    error_code: 'BRIDGE_DIRECT_PROVIDER_CLIENT_IS_REQUIRED',
-    stage: 'input',
-    message: 'direct provider client is required',
-  },
   FROM_ADDRESS_MISMATCH: {
     error_code: 'BRIDGE_FROM_ADDRESS_MISMATCH',
     stage: 'input',
@@ -25,21 +20,6 @@ export const BRIDGE_ERRORS = {
     error_code: 'BRIDGE_FROM_CHAIN_MISMATCH',
     stage: 'input',
     message: 'from_chain',
-  },
-  INVALID_SOCKET_API: {
-    error_code: 'BRIDGE_INVALID_SOCKET_API',
-    stage: 'input',
-    message: 'invalid Socket API',
-  },
-  INVALID_PROVIDER_TIMEOUT: {
-    error_code: 'BRIDGE_INVALID_PROVIDER_TIMEOUT',
-    stage: 'input',
-    message: 'invalid provider timeout',
-  },
-  INVALID_QUOTE_KEY: {
-    error_code: 'BRIDGE_INVALID_QUOTE_KEY',
-    stage: 'input',
-    message: 'invalid quote key',
   },
   INVALID_TRANSACTION_VALUE: {
     error_code: 'BRIDGE_INVALID_TRANSACTION_VALUE',
@@ -55,21 +35,6 @@ export const BRIDGE_ERRORS = {
     error_code: 'BRIDGE_UNSUPPORTED_BRIDGE_AGGREGATOR',
     stage: 'input',
     message: 'unsupported bridge aggregator',
-  },
-  UNSUPPORTED_CHAIN: {
-    error_code: 'BRIDGE_UNSUPPORTED_CHAIN',
-    stage: 'input',
-    message: 'unsupported chain',
-  },
-  UNSUPPORTED_DIRECT_PROVIDER: {
-    error_code: 'BRIDGE_UNSUPPORTED_DIRECT_PROVIDER',
-    stage: 'input',
-    message: 'unsupported direct provider',
-  },
-  UNSUPPORTED_FEE_RATE: {
-    error_code: 'BRIDGE_UNSUPPORTED_FEE_RATE',
-    stage: 'input',
-    message: 'unsupported fee rate',
   },
   UNSUPPORTED_SOURCE_CHAIN: {
     error_code: 'BRIDGE_UNSUPPORTED_SOURCE_CHAIN',
@@ -223,11 +188,6 @@ export const BRIDGE_ERRORS = {
     error_code: 'BRIDGE_ACROSS_FALLBACK_RECEIVER_MISMATCH',
     stage: 'structure',
     message: 'Across fallback recipient does not match the payout',
-  },
-  ACROSS_FALLBACK_TOKEN_MISMATCH: {
-    error_code: 'BRIDGE_ACROSS_FALLBACK_TOKEN_MISMATCH',
-    stage: 'structure',
-    message: 'Across fallback token does not match the payout',
   },
   ACROSS_NATIVE_VALUE_MISMATCH: {
     error_code: 'BRIDGE_ACROSS_NATIVE_VALUE_MISMATCH',
@@ -440,11 +400,6 @@ export const BRIDGE_ERRORS = {
     stage: 'intent',
     message: 'transaction quote ID does not match the selected quote',
   },
-  REQUEST_ID_MISMATCH: {
-    error_code: 'BRIDGE_REQUEST_ID_MISMATCH',
-    stage: 'intent',
-    message: 'transaction request ID does not match the selected quote',
-  },
   SOCKET_RFQ_QUOTE_ID_MISMATCH: {
     error_code: 'BRIDGE_SOCKET_RFQ_QUOTE_ID_MISMATCH',
     stage: 'intent',
@@ -491,31 +446,6 @@ export const BRIDGE_ERRORS = {
     message: 'to_token',
   },
   // provider_request — 当前 后端 / 服务商请求、超时和分页
-  PROVIDER_HTTP_ERROR: {
-    error_code: 'BRIDGE_PROVIDER_HTTP_ERROR',
-    stage: 'provider_request',
-    message: 'Bridge provider HTTP error',
-  },
-  LAYERSWAP_LOOKUP_TIMED_OUT: {
-    error_code: 'BRIDGE_LAYERSWAP_LOOKUP_TIMED_OUT',
-    stage: 'provider_request',
-    message: 'LayerSwap lookup timed out',
-  },
-  LAYERSWAP_ORDER_NOT_FOUND: {
-    error_code: 'BRIDGE_LAYERSWAP_ORDER_NOT_FOUND',
-    stage: 'provider_request',
-    message: 'LayerSwap order was not found within the lookup limit',
-  },
-  LAYERSWAP_PAGINATION_DID_NOT_ADVANCE: {
-    error_code: 'BRIDGE_LAYERSWAP_PAGINATION_DID_NOT_ADVANCE',
-    stage: 'provider_request',
-    message: 'LayerSwap pagination did not advance',
-  },
-  SOCKET_QUOTE_REQUEST_REJECTED: {
-    error_code: 'BRIDGE_SOCKET_QUOTE_REQUEST_REJECTED',
-    stage: 'provider_request',
-    message: 'Socket quote request rejected',
-  },
   BACKEND_BUILD_REQUEST_FAILED: {
     error_code: 'BRIDGE_BACKEND_BUILD_REQUEST_FAILED',
     stage: 'provider_request',
@@ -526,379 +456,47 @@ export const BRIDGE_ERRORS = {
     stage: 'provider_request',
     message: 'backend quote request failed',
   },
-  REQUEST_TIMED_OUT: {
-    error_code: 'BRIDGE_REQUEST_TIMED_OUT',
-    stage: 'provider_request',
-    message: 'request timed out',
-  },
-  SERVICE_REQUEST_FAILED: {
-    error_code: 'BRIDGE_SERVICE_REQUEST_FAILED',
-    stage: 'provider_request',
-    message: 'service request failed',
-  },
-  UNSUPPORTED_SERVICE_PATH: {
-    error_code: 'BRIDGE_UNSUPPORTED_SERVICE_PATH',
-    stage: 'provider_request',
-    message: 'unsupported service path',
-  },
   // provider_response — 服务商响应格式与订单内容
-  LAYERSWAP_AMOUNT_EXCEEDS_TOKEN_PRECISION: {
-    error_code: 'BRIDGE_LAYERSWAP_AMOUNT_EXCEEDS_TOKEN_PRECISION',
-    stage: 'provider_response',
-    message: 'LayerSwap amount exceeds token precision',
-  },
-  LAYERSWAP_BRIDGE_ID_MISMATCH: {
-    error_code: 'BRIDGE_LAYERSWAP_BRIDGE_ID_MISMATCH',
-    stage: 'provider_response',
-    message: 'LayerSwap bridge id mismatch',
-  },
-  LAYERSWAP_BRIDGE_INPUT_MISMATCH: {
-    error_code: 'BRIDGE_LAYERSWAP_BRIDGE_INPUT_MISMATCH',
-    stage: 'provider_response',
-    message: 'LayerSwap bridge input mismatch',
-  },
-  LAYERSWAP_CHAIN_MISMATCH: {
-    error_code: 'BRIDGE_LAYERSWAP_CHAIN_MISMATCH',
-    stage: 'provider_response',
-    message: 'LayerSwap chain mismatch',
-  },
-  LAYERSWAP_QUOTE_TOKEN_MISMATCH: {
-    error_code: 'BRIDGE_LAYERSWAP_QUOTE_TOKEN_MISMATCH',
-    stage: 'provider_response',
-    message: 'LayerSwap quote token mismatch',
-  },
-  LAYERSWAP_QUOTED_AMOUNT_CHANGED: {
-    error_code: 'BRIDGE_LAYERSWAP_QUOTED_AMOUNT_CHANGED',
-    stage: 'provider_response',
-    message: 'LayerSwap quoted amount changed',
-  },
-  LAYERSWAP_RECEIVER_MISMATCH: {
-    error_code: 'BRIDGE_LAYERSWAP_RECEIVER_MISMATCH',
-    stage: 'provider_response',
-    message: 'LayerSwap receiver mismatch',
-  },
   LAYERSWAP_REFUND_RECIPIENT_MISMATCH: {
     error_code: 'BRIDGE_LAYERSWAP_REFUND_RECIPIENT_MISMATCH',
     stage: 'provider_response',
     message: 'LayerSwap refund recipient mismatch',
-  },
-  LAYERSWAP_REQUEST_ID_MISMATCH: {
-    error_code: 'BRIDGE_LAYERSWAP_REQUEST_ID_MISMATCH',
-    stage: 'provider_response',
-    message: 'LayerSwap request id mismatch',
   },
   LAYERSWAP_SOURCE_VALUE_MISMATCH: {
     error_code: 'BRIDGE_LAYERSWAP_SOURCE_VALUE_MISMATCH',
     stage: 'provider_response',
     message: 'LayerSwap source value mismatch',
   },
-  RELAY_APPROVAL_MISMATCH: {
-    error_code: 'BRIDGE_RELAY_APPROVAL_MISMATCH',
-    stage: 'provider_response',
-    message: 'Relay approval mismatch',
-  },
   RELAY_CANONICAL_DEPOSITORY_MISMATCH: {
     error_code: 'BRIDGE_RELAY_CANONICAL_DEPOSITORY_MISMATCH',
     stage: 'provider_response',
     message: 'Relay canonical depository mismatch',
-  },
-  RELAY_DISPLAY_AMOUNT_MISMATCH: {
-    error_code: 'BRIDGE_RELAY_DISPLAY_AMOUNT_MISMATCH',
-    stage: 'provider_response',
-    message: 'Relay display amount does not match order',
-  },
-  RELAY_ORDER_CHAIN_MISMATCH: {
-    error_code: 'BRIDGE_RELAY_ORDER_CHAIN_MISMATCH',
-    stage: 'provider_response',
-    message: 'Relay order chain mismatch',
   },
   RELAY_ORDER_HASH_MISMATCH: {
     error_code: 'BRIDGE_RELAY_ORDER_HASH_MISMATCH',
     stage: 'provider_response',
     message: 'Relay order hash does not match',
   },
-  RELAY_PROTOCOL_CHAIN_MISMATCH: {
-    error_code: 'BRIDGE_RELAY_PROTOCOL_CHAIN_MISMATCH',
-    stage: 'provider_response',
-    message: 'Relay protocol chain mismatch',
-  },
   RELAY_REFUND_RECIPIENT_MISMATCH: {
     error_code: 'BRIDGE_RELAY_REFUND_RECIPIENT_MISMATCH',
     stage: 'provider_response',
     message: 'Relay refund recipient mismatch',
-  },
-  RELAY_SOURCE_PAYMENT_MISMATCH: {
-    error_code: 'BRIDGE_RELAY_SOURCE_PAYMENT_MISMATCH',
-    stage: 'provider_response',
-    message: 'Relay source payment mismatch',
-  },
-  UNVERIFIED_RELAY_FUNDING: {
-    error_code: 'BRIDGE_UNVERIFIED_RELAY_FUNDING',
-    stage: 'intent',
-    message: 'Relay deposit funding could not be verified',
-  },
-  RELAY_SOURCE_VALUE_MISMATCH: {
-    error_code: 'BRIDGE_RELAY_SOURCE_VALUE_MISMATCH',
-    stage: 'provider_response',
-    message: 'Relay source value mismatch',
-  },
-  SOCKET_RFQ_ORDER_MISMATCH: {
-    error_code: 'BRIDGE_SOCKET_RFQ_ORDER_MISMATCH',
-    stage: 'provider_response',
-    message: 'Socket RFQ order mismatch',
-  },
-  SOCKET_APPROVAL_MISMATCH: {
-    error_code: 'BRIDGE_SOCKET_APPROVAL_MISMATCH',
-    stage: 'provider_response',
-    message: 'Socket approval mismatch',
-  },
-  SOCKET_BRIDGE_CHAIN_MISMATCH: {
-    error_code: 'BRIDGE_SOCKET_BRIDGE_CHAIN_MISMATCH',
-    stage: 'provider_response',
-    message: 'Socket bridge chain mismatch',
-  },
-  SOCKET_BRIDGE_OUTPUT_MISMATCH: {
-    error_code: 'BRIDGE_SOCKET_BRIDGE_OUTPUT_MISMATCH',
-    stage: 'provider_response',
-    message: 'Socket bridge output mismatch',
-  },
-  SOCKET_PUBLIC_APP_FEE_UNSUPPORTED: {
-    error_code: 'BRIDGE_SOCKET_PUBLIC_APP_FEE_UNSUPPORTED',
-    stage: 'provider_response',
-    message:
-      'Socket public API does not support app fees; dedicated client access is required',
-  },
-  SOCKET_QUOTE_INPUT_MISMATCH: {
-    error_code: 'BRIDGE_SOCKET_QUOTE_INPUT_MISMATCH',
-    stage: 'provider_response',
-    message: 'Socket quote input mismatch',
-  },
-  SOCKET_SOURCE_QUOTE_MISMATCH: {
-    error_code: 'BRIDGE_SOCKET_SOURCE_QUOTE_MISMATCH',
-    stage: 'provider_response',
-    message: 'Socket source quote mismatch',
-  },
-  AMBIGUOUS_LAYERSWAP_REQUEST_ID: {
-    error_code: 'BRIDGE_AMBIGUOUS_LAYERSWAP_REQUEST_ID',
-    stage: 'provider_response',
-    message: 'ambiguous LayerSwap request id',
-  },
-  AMBIGUOUS_RELAY_CHAIN: {
-    error_code: 'BRIDGE_AMBIGUOUS_RELAY_CHAIN',
-    stage: 'provider_response',
-    message: 'ambiguous Relay chain',
-  },
-  INVALID_LAYERSWAP_AMOUNT: {
-    error_code: 'BRIDGE_INVALID_LAYERSWAP_AMOUNT',
-    stage: 'provider_response',
-    message: 'invalid LayerSwap amount',
-  },
-  INVALID_LAYERSWAP_OUTPUT_AMOUNT: {
-    error_code: 'BRIDGE_INVALID_LAYERSWAP_OUTPUT_AMOUNT',
-    stage: 'provider_response',
-    message: 'invalid LayerSwap output amount',
-  },
-  INVALID_LAYERSWAP_SWAP_ID: {
-    error_code: 'BRIDGE_INVALID_LAYERSWAP_SWAP_ID',
-    stage: 'provider_response',
-    message: 'invalid LayerSwap swap id',
-  },
-  INVALID_ADDRESS: {
-    error_code: 'BRIDGE_INVALID_ADDRESS',
-    stage: 'provider_response',
-    message: 'invalid address',
-  },
-  INVALID_AMOUNT: {
-    error_code: 'BRIDGE_INVALID_AMOUNT',
-    stage: 'provider_response',
-    message: 'invalid amount',
-  },
-  INVALID_AMOUNT_EXPONENT: {
-    error_code: 'BRIDGE_INVALID_AMOUNT_EXPONENT',
-    stage: 'provider_response',
-    message: 'invalid amount exponent',
-  },
-  INVALID_ARRAY: {
-    error_code: 'BRIDGE_INVALID_ARRAY',
-    stage: 'provider_response',
-    message: 'invalid array',
-  },
-  INVALID_BYTES: {
-    error_code: 'BRIDGE_INVALID_BYTES',
-    stage: 'provider_response',
-    message: 'invalid bytes',
-  },
-  INVALID_FEE_DISPLAY: {
-    error_code: 'BRIDGE_INVALID_FEE_DISPLAY',
-    stage: 'provider_response',
-    message: 'invalid fee display',
-  },
-  INVALID_MINIMUM_PRECISION: {
-    error_code: 'BRIDGE_INVALID_MINIMUM_PRECISION',
-    stage: 'provider_response',
-    message: 'invalid minimum precision',
-  },
-  INVALID_OBJECT: {
-    error_code: 'BRIDGE_INVALID_OBJECT',
-    stage: 'provider_response',
-    message: 'invalid object',
-  },
-  INVALID_RESPONSE: {
-    error_code: 'BRIDGE_INVALID_RESPONSE',
-    stage: 'provider_response',
-    message: 'invalid response',
-  },
-  INVALID_SLIPPAGE: {
-    error_code: 'BRIDGE_INVALID_SLIPPAGE',
-    stage: 'provider_response',
-    message: 'invalid slippage',
-  },
-  INVALID_STRING: {
-    error_code: 'BRIDGE_INVALID_STRING',
-    stage: 'provider_response',
-    message: 'invalid string',
-  },
-  MISSING_LAYERSWAP_AMOUNT: {
-    error_code: 'BRIDGE_MISSING_LAYERSWAP_AMOUNT',
-    stage: 'provider_response',
-    message: 'missing LayerSwap amount',
-  },
-  PROVIDER_RESPONSE_IS_NOT_VALID_JSON: {
-    error_code: 'BRIDGE_PROVIDER_RESPONSE_IS_NOT_VALID_JSON',
-    stage: 'provider_response',
-    message: 'provider response is not valid JSON',
-  },
-  INVALID_SLIPPAGE_PRECISION: {
-    error_code: 'BRIDGE_INVALID_SLIPPAGE_PRECISION',
-    stage: 'provider_response',
-    message: 'slippage must be a fraction with at most four decimals',
-  },
-  UNSAFE_LAYERSWAP_AMOUNT: {
-    error_code: 'BRIDGE_UNSAFE_LAYERSWAP_AMOUNT',
-    stage: 'provider_response',
-    message: 'unsafe LayerSwap amount',
-  },
-  UNSAFE_NUMBER: {
-    error_code: 'BRIDGE_UNSAFE_NUMBER',
-    stage: 'provider_response',
-    message: 'unsafe number',
   },
   UNSUPPORTED_LAYERSWAP_NON_EVM_RECEIVER: {
     error_code: 'BRIDGE_UNSUPPORTED_LAYERSWAP_NON_EVM_RECEIVER',
     stage: 'provider_response',
     message: 'unsupported LayerSwap non-EVM receiver',
   },
-  UNSUPPORTED_LAYERSWAP_TRANSACTION: {
-    error_code: 'BRIDGE_UNSUPPORTED_LAYERSWAP_TRANSACTION',
-    stage: 'provider_response',
-    message: 'unsupported LayerSwap transaction',
-  },
-  UNSUPPORTED_RELAY_VM: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_VM',
-    stage: 'provider_response',
-    message: 'unsupported Relay VM',
-  },
-  UNSUPPORTED_RELAY_APPROVAL: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_APPROVAL',
-    stage: 'provider_response',
-    message: 'unsupported Relay approval',
-  },
-  UNSUPPORTED_RELAY_APPROVAL_COUNT: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_APPROVAL_COUNT',
-    stage: 'provider_response',
-    message: 'unsupported Relay approval count',
-  },
-  UNSUPPORTED_RELAY_DEPOSIT: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_DEPOSIT',
-    stage: 'provider_response',
-    message: 'unsupported Relay deposit',
-  },
-  UNSUPPORTED_RELAY_DEPOSIT_COUNT: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_DEPOSIT_COUNT',
-    stage: 'provider_response',
-    message: 'unsupported Relay deposit count',
-  },
-  UNSUPPORTED_RELAY_DEPOSIT_METHOD: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_DEPOSIT_METHOD',
-    stage: 'provider_response',
-    message: 'unsupported Relay deposit method',
-  },
   UNSUPPORTED_RELAY_ORDER_SHAPE: {
     error_code: 'BRIDGE_UNSUPPORTED_RELAY_ORDER_SHAPE',
     stage: 'provider_response',
     message: 'unsupported Relay order shape',
   },
-  UNSUPPORTED_RELAY_ORDER_VERSION: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_ORDER_VERSION',
-    stage: 'provider_response',
-    message: 'unsupported Relay order version',
-  },
-  UNSUPPORTED_RELAY_STEP: {
-    error_code: 'BRIDGE_UNSUPPORTED_RELAY_STEP',
-    stage: 'provider_response',
-    message: 'unsupported Relay step',
-  },
-  UNSUPPORTED_SOCKET_CCTP_RECEIVER: {
-    error_code: 'BRIDGE_UNSUPPORTED_SOCKET_CCTP_RECEIVER',
-    stage: 'provider_response',
-    message: 'unsupported Socket CCTP receiver',
-  },
-  UNSUPPORTED_SOCKET_SERVICE_ROUTE: {
-    error_code: 'BRIDGE_UNSUPPORTED_SOCKET_SERVICE_ROUTE',
-    stage: 'provider_response',
-    message: 'unsupported Socket service route',
-  },
-  UNSUPPORTED_SOCKET_TRANSACTION: {
-    error_code: 'BRIDGE_UNSUPPORTED_SOCKET_TRANSACTION',
-    stage: 'provider_response',
-    message: 'unsupported Socket transaction',
-  },
   // provider_binding — 订单、报价缓存与待签交易绑定
-  LAYERSWAP_TRANSACTION_IS_REQUIRED: {
-    error_code: 'BRIDGE_LAYERSWAP_TRANSACTION_IS_REQUIRED',
-    stage: 'provider_binding',
-    message: 'LayerSwap transaction is required',
-  },
-  A_DIRECT_PROVIDER_QUOTE_IS_REQUIRED: {
-    error_code: 'BRIDGE_A_DIRECT_PROVIDER_QUOTE_IS_REQUIRED',
-    stage: 'provider_binding',
-    message: 'a direct provider quote is required',
-  },
-  PROVIDER_DESTINATION_UNBOUND: {
-    error_code: 'BRIDGE_PROVIDER_DESTINATION_UNBOUND',
-    stage: 'provider_binding',
-    message:
-      'destination conditions are not bound to a verified provider transaction',
-  },
   INVALID_TRANSACTION: {
     error_code: 'BRIDGE_INVALID_TRANSACTION',
     stage: 'provider_binding',
     message: 'invalid transaction',
-  },
-  PROVIDER_CLIENT_CONTEXT_CHANGED: {
-    error_code: 'BRIDGE_PROVIDER_CLIENT_CONTEXT_CHANGED',
-    stage: 'provider_binding',
-    message: 'provider client context changed',
-  },
-  QUOTE_DOES_NOT_MATCH_LOCAL_INTENT: {
-    error_code: 'BRIDGE_QUOTE_DOES_NOT_MATCH_LOCAL_INTENT',
-    stage: 'provider_binding',
-    message: 'quote does not match local intent',
-  },
-  QUOTE_REQUEST_WAS_INVALIDATED: {
-    error_code: 'BRIDGE_QUOTE_REQUEST_WAS_INVALIDATED',
-    stage: 'provider_binding',
-    message: 'quote request was invalidated',
-  },
-  QUOTED_AMOUNT_CHANGED: {
-    error_code: 'BRIDGE_QUOTED_AMOUNT_CHANGED',
-    stage: 'provider_binding',
-    message: 'quoted amount changed',
-  },
-  SOURCE_TRANSACTION_CHANGED: {
-    error_code: 'BRIDGE_SOURCE_TRANSACTION_CHANGED',
-    stage: 'provider_binding',
-    message: 'source transaction changed',
   },
   // completeness — 必须验证的字段缺失
   UNVERIFIED_BRIDGE_FIELDS: {

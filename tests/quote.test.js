@@ -5,7 +5,6 @@ import {
   InvalidBridgeCalldataError,
   buildTx,
   getQuote,
-  getQuoteListWithTx,
   validateBridgeQuote,
   validateBridgeCalldata,
   validateBridgeTx,
@@ -72,16 +71,6 @@ describe('validateBridgeQuote', () => {
         makeQuote({
           approve_contract_id: '0x50c4E75a512F2A14A7b304787Adf79C4531A5909',
         })
-      )
-    ).toBe(true);
-  });
-
-  test('skips validation for near intents', () => {
-    expect(
-      validateBridgeQuote(
-        BRIDGE_ENUM.NEAR_INTENTS,
-        'eth',
-        makeQuote({ approve_contract_id: '0xdeadbeef' })
       )
     ).toBe(true);
   });
@@ -182,7 +171,7 @@ describe('validateBridgeTx', () => {
 });
 
 describe('getQuote', () => {
-  test('prefers getBridgeQuoteListV2 and filters invalid quotes', async () => {
+  test('calls getBridgeQuoteListV2 and filters invalid quotes', async () => {
     const api = {
       getBridgeQuoteListV2: jest.fn().mockResolvedValue([
         makeQuote({ bridge_id: 'valid-bridge' }),
@@ -191,7 +180,6 @@ describe('getQuote', () => {
           approve_contract_id: '0xdeadbeef',
         }),
       ]),
-      getBridgeQuoteV2: jest.fn(),
     };
 
     const quotes = await getQuote(BRIDGE_ENUM.LIFI, baseParams, api);
@@ -207,36 +195,15 @@ describe('getQuote', () => {
       slippage: baseParams.slippage,
       fee_rate: undefined,
     });
-    expect(api.getBridgeQuoteV2).not.toHaveBeenCalled();
     expect(quotes).toEqual([makeQuote({ bridge_id: 'valid-bridge' })]);
   });
 
-  test('falls back to getBridgeQuoteV2 and forwards slippage', async () => {
-    const api = {
-      getBridgeQuoteV2: jest.fn().mockResolvedValue([makeQuote()]),
-    };
-
-    const quotes = await getQuote(BRIDGE_ENUM.LIFI, baseParams, api);
-
-    expect(api.getBridgeQuoteV2).toHaveBeenCalledWith({
-      aggregator_id: BRIDGE_ENUM.LIFI,
-      user_addr: baseParams.userAddress,
-      from_chain_id: baseParams.fromChainId,
-      from_token_id: baseParams.fromTokenId,
-      from_token_raw_amount: baseParams.fromTokenRawAmount,
-      to_chain_id: baseParams.toChainId,
-      to_token_id: baseParams.toTokenId,
-      slippage: baseParams.slippage,
-    });
-    expect(quotes).toEqual([makeQuote()]);
-  });
-
-  test('requires slippage when only getBridgeQuoteV2 is available', async () => {
+  test('requires slippage for getQuote', async () => {
     await expect(
       getQuote(
         BRIDGE_ENUM.LIFI,
         { ...baseParams, slippage: undefined },
-        { getBridgeQuoteV2: jest.fn() }
+        { getBridgeQuoteListV2: jest.fn() }
       )
     ).rejects.toThrow('slippage is required for this API call');
   });
@@ -323,18 +290,17 @@ describe('buildTx', () => {
   });
 
   test.each([
-    { name: 'uses buildBridgeTx and stringifies object quote keys', method: 'buildBridgeTx',
+    { name: 'uses buildBridgeTx and stringifies object quote keys',
       quoteKey: { route: 'default' }, expectedKey: '{"route":"default"}' },
-    { name: 'keeps string quote keys untouched', method: 'buildBridgeTx',
+    { name: 'keeps string quote keys untouched',
       quoteKey: 'quote-key', expectedKey: 'quote-key' },
-    { name: 'falls back to getBridgeQuoteTxV2', method: 'getBridgeQuoteTxV2' },
-  ])('$name', async ({ method, quoteKey, expectedKey }) => {
+  ])('$name', async ({ quoteKey, expectedKey }) => {
     const builtTx = makeTx();
-    const api = { [method]: jest.fn().mockResolvedValue(method === 'buildBridgeTx' ? builtTx : { tx: builtTx }) };
+    const api = { buildBridgeTx: jest.fn().mockResolvedValue(builtTx) };
     const tx = await buildTx(BRIDGE_ENUM.LIFI, { ...baseParams, bridgeId: 'bridge-1', quoteKey }, api);
 
-    expect(api[method]).toHaveBeenCalledTimes(1);
-    expect(api[method]).toHaveBeenCalledWith({
+    expect(api.buildBridgeTx).toHaveBeenCalledTimes(1);
+    expect(api.buildBridgeTx).toHaveBeenCalledWith({
       aggregator_id: BRIDGE_ENUM.LIFI,
       bridge_id: 'bridge-1',
       user_addr: baseParams.userAddress,
@@ -344,7 +310,7 @@ describe('buildTx', () => {
       to_chain_id: baseParams.toChainId,
       to_token_id: baseParams.toTokenId,
       slippage: baseParams.slippage,
-      ...(expectedKey === undefined ? {} : { quote_key: expectedKey }),
+      quote_key: expectedKey,
     });
     expect(tx).toEqual(builtTx);
   });
@@ -382,50 +348,6 @@ describe('buildTx', () => {
     ).rejects.toThrow('Bridge API does not provide a build tx method');
   });
 });
-
-describe('getQuoteListWithTx', () => {
-  test('attaches txs and filters quotes whose tx validation fails', async () => {
-    const api = {
-      getBridgeQuoteListV2: jest.fn().mockResolvedValue([
-        makeQuote({ bridge_id: 'valid-bridge', quote_key: { route: 'valid' } }),
-        makeQuote({
-          bridge_id: 'invalid-bridge',
-          quote_key: { route: 'invalid' },
-        }),
-      ]),
-      buildBridgeTx: jest.fn().mockImplementation(({ bridge_id }) => {
-        if (bridge_id === 'invalid-bridge') {
-          return Promise.resolve(makeTx({ to: '0xdeadbeef' }));
-        }
-        return Promise.resolve(makeTx());
-      }),
-    };
-
-    const quotes = await getQuoteListWithTx(BRIDGE_ENUM.LIFI, baseParams, api);
-
-    expect(api.buildBridgeTx).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        bridge_id: 'valid-bridge',
-        quote_key: JSON.stringify({ route: 'valid' }),
-      })
-    );
-    expect(api.buildBridgeTx).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        bridge_id: 'invalid-bridge',
-        quote_key: JSON.stringify({ route: 'invalid' }),
-      })
-    );
-    expect(quotes).toEqual([
-      {
-        ...makeQuote({ bridge_id: 'valid-bridge', quote_key: { route: 'valid' } }),
-        tx: makeTx(),
-      },
-    ]);
-  });
-});
-
 
 describe('X Layer, Stable and Tempo routes', () => {
   const relayDepository = '0x4cd00e387622c35bddb9b4c962c136462338bc31';
@@ -471,12 +393,9 @@ describe('Arc contract validation', () => {
   });
 
   test('Relay quote lookup uses the existing backend without a provider client', async () => {
-    const api = { getBridgeQuoteListV2: jest.fn(async () => []), buildBridgeTx: jest.fn() };
-    await expect(getQuoteListWithTx(BRIDGE_ENUM.RELAY, { ...baseParams, fromChainId: 'arc' }, {
-      ...api,
-    })).resolves.toEqual([]);
+    const api = { getBridgeQuoteListV2: jest.fn(async () => []) };
+    await expect(getQuote(BRIDGE_ENUM.RELAY, { ...baseParams, fromChainId: 'arc' }, api)).resolves.toEqual([]);
     expect(api.getBridgeQuoteListV2).toHaveBeenCalledTimes(1);
-    expect(api.buildBridgeTx).not.toHaveBeenCalled();
   });
 
   test('accepts the global router case-insensitively with a canonical chain enum', () => {
@@ -511,39 +430,51 @@ describe('Arc contract validation', () => {
 });
 
 describe('Elysium routes', () => {
+  const captured = readFixture('providers/relay/elysium.json');
   const depository = '0x4cd00e387622c35bddb9b4c962c136462338bc31';
   const nativeRouter = '0x0729e2a4716d9f7dd17858d5d504426d228697f7';
 
   test.each([
-    ['elysium', 'hyper', depository, depository, '0x0'],
-    ['ELYSIUM', 'hyper', undefined, nativeRouter.toUpperCase(), '0x1'],
-    ['elysium', 'hyper', nativeRouter, nativeRouter, '0x1'],
-    ['hyper', 'Elysium', depository, depository, '0x0'],
-  ])('accepts Relay %s → %s via %s / %s', async (fromChainId, toChainId, spender, router, value) => {
+    ['elysium', 'hyper', depository],
+    ['ELYSIUM', 'hyper', nativeRouter.toUpperCase()],
+    ['hyper', 'Elysium', depository],
+  ])('accepts Relay %s → %s quotes via %s', async (fromChainId, toChainId, spender) => {
     const quote = makeQuote({ approve_contract_id: spender });
-    const { chainId: _ignoredChainId, ...sourceTx } = relaySample.tx;
-    const tx = { ...sourceTx, to: router, value };
-    const api = {
-      getBridgeQuoteListV2: jest.fn().mockResolvedValue([quote]),
-      buildBridgeTx: jest.fn().mockResolvedValue(tx),
-    };
+    const api = { getBridgeQuoteListV2: jest.fn().mockResolvedValue([quote]) };
 
-    await expect(getQuoteListWithTx(
+    await expect(getQuote(
       BRIDGE_ENUM.RELAY,
       {
-        userAddress: relaySample.tx.from,
+        userAddress: captured.from,
         fromChainId,
-        fromTokenId: relaySample.expected.sourceToken,
-        fromTokenRawAmount: relaySample.expected.sourceAmount,
+        fromTokenId: '0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65',
+        fromTokenRawAmount: '439589',
         toChainId,
-        toTokenId: relaySample.expected.outputToken,
-        toTokenRawAmount: relaySample.expected.minOutputAmount,
+        toTokenId: 'eth',
         slippage: '0.01',
-        allowMissingRelayOrder: true,
       },
       api
-    )).resolves.toEqual([{ ...quote, tx }]);
+    )).resolves.toEqual([quote]);
     expect(api.getBridgeQuoteListV2).toHaveBeenCalledTimes(1);
+  });
+
+  test('builds and validates captured Elysium Relay tx with order_data', async () => {
+    const api = { buildBridgeTx: jest.fn().mockResolvedValue(captured) };
+    await expect(buildTx(
+      BRIDGE_ENUM.RELAY,
+      {
+        userAddress: captured.from,
+        fromChainId: 'elysium',
+        fromTokenId: '0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65',
+        fromTokenRawAmount: '439589',
+        toChainId: 'eth',
+        toTokenId: 'eth',
+        toTokenRawAmount: '200508702260110',
+        slippage: '0.01',
+        bridgeId: 'relay',
+      },
+      api
+    )).resolves.toBe(captured);
     expect(api.buildBridgeTx).toHaveBeenCalledTimes(1);
   });
 
@@ -666,19 +597,16 @@ describe('local selected-quote identifier binding', () => {
     for (const value of [quoteId, otherId, 'cache-selection', 'replaced-selection', tx.data]) expect(report).not.toContain(value);
   });
 
-  test('forwards quote IDs from quote-list builds and filters mismatching transactions', async () => {
+  test('forwards quote IDs from quote-list builds and rejects mismatching transactions', async () => {
     const onError = jest.fn();
     const quote = { bridge_id: rfq.bridgeId, quote_key: key(otherId) };
     const api = { getBridgeQuoteListV2: async () => [quote], buildBridgeTx: async () => rfq.tx };
-    await expect(getQuoteListWithTx('socket', { ...socket.params, onError }, api)).resolves.toEqual([]);
+    const quotes = await getQuote('socket', { ...socket.params, onError }, api);
+    expect(quotes).toEqual([quote]);
+    await expect(buildTx('socket', {
+      ...socket.params, bridgeId: quotes[0].bridge_id, quoteKey: quotes[0].quote_key, onError,
+    }, api)).rejects.toMatchObject({ error_code: 'BRIDGE_QUOTE_ID_MISMATCH' });
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0][0].errors[0].error_code).toBe('BRIDGE_QUOTE_ID_MISMATCH');
-  });
-
-  test('does not bind the legacy fresh quote+tx API to an unused selection key', async () => {
-    const onError = jest.fn();
-    await expect(buildTx('socket', { ...socket.params, bridgeId: rfq.bridgeId, quoteKey: key(otherId), onError },
-      { getBridgeQuoteTxV2: async () => ({ tx: rfq.tx }) })).resolves.toBe(rfq.tx);
-    expect(onError).not.toHaveBeenCalled();
   });
 });

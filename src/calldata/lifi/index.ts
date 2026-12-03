@@ -1,4 +1,4 @@
-import { BRIDGE_ERRORS, bridgeFailure } from '../../errors/index.js';
+import { BRIDGE_ERRORS } from '../../errors/index.js';
 import type { BridgeErrorDefinition } from '../../errors/index.js';
 import type { CalldataMethod } from '../abi.js';
 import type { BridgeCallExpectation, CompareMask } from '../expect.js';
@@ -70,15 +70,7 @@ export const validateLifi = (
   if (!hit.ok) {
     return { ...hit, aggregatorId: 'lifi' };
   }
-  const route = routeFor(hit.parsed.method);
-  if (!route) {
-    return {
-      ...bridgeFailure([BRIDGE_ERRORS.UNSUPPORTED_METHOD]),
-      aggregatorId: 'lifi',
-      method: hit.parsed.method,
-      parsed: hit.parsed,
-    };
-  }
+  const route = routeFor(hit.parsed.method) as LifiRoute;
   return finishCheck(
     'lifi',
     hit.parsed,
