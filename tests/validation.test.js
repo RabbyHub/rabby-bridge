@@ -177,6 +177,16 @@ describe('transaction validation always enforces required checks', () => {
       expect(validateBridgeQuote('across', 'eth', { bridge_id: 'across', approve_contract_id: '' }, nativeId))
         .toBe(true);
     }
+
+    // BSC, Era and Ink accept both canonical SpokePool and global Periphery contracts.
+    for (const [chain, spokePool, periphery] of [
+      ['bsc', '0x4e8e101924ede233c13e2d8622dc8aed2872d505', acrossPeriphery],
+      ['ink', '0xef684c38f94f48775959ecf2012d7e864ffb9dd4', acrossPeriphery],
+      ['era', '0xe0b015e54d54fc84a6cb9b666099c46ade9335ff', '0x5a148a9260c1f670429361c34d40b477280f01a9'],
+    ]) {
+      expect(validateBridgeQuote('across', chain, { bridge_id: 'across', approve_contract_id: spokePool }, input)).toBe(true);
+      expect(validateBridgeQuote('across', chain, { bridge_id: 'across', approve_contract_id: periphery }, input)).toBe(true);
+    }
   });
 
   test('reports aggregators without a parser instead of silently counting them as covered', () => {

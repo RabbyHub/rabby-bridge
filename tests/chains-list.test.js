@@ -127,6 +127,27 @@ describe('bridge allowlists', () => {
     expect(getBridgeRouter(BRIDGE_ENUM.ACROSS, 'HOOD')).toBe(
       acrossHoodSpokePool
     );
+    expect(getBridgeSpender(BRIDGE_ENUM.ACROSS, 'bsc')).toBe(
+      '0x4e8e101924ede233c13e2d8622dc8aed2872d505'
+    );
+    expect(getBridgeRouter(BRIDGE_ENUM.ACROSS, 'bsc')).toBe(
+      '0x4e8e101924ede233c13e2d8622dc8aed2872d505'
+    );
+    expect(getBridgeSpender(BRIDGE_ENUM.ACROSS, 'era')).toBe(
+      '0xe0b015e54d54fc84a6cb9b666099c46ade9335ff'
+    );
+    expect(getBridgeSpender(BRIDGE_ENUM.ACROSS, 'ink')).toBe(
+      '0xef684c38f94f48775959ecf2012d7e864ffb9dd4'
+    );
+    expect(getBridgeSpender(BRIDGE_ENUM.ACROSS, 'avax')).toBe(
+      '0xfe9d541c92e4e90437c7152a00244886de37a658'
+    );
+    expect(getBridgeSpender(BRIDGE_ENUM.ACROSS, 'scrl')).toBe(
+      '0x3bad7ad0728f9917d1bf08af5782dcbd516cdd96'
+    );
+    expect(getBridgeSpender(BRIDGE_ENUM.ACROSS, 'boba')).toBe(
+      '0xbbc6009feffc27ce705322832cb2068f8c1e0a58'
+    );
     // Periphery addresses are shared across supported Across chains.
     expect(getBridgeAltContracts(BRIDGE_ENUM.ACROSS)).toEqual([
       periphery,

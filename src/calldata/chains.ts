@@ -3,7 +3,7 @@ import { CHAIN_ENUM_TO_SERVER_ID, normalizeChainEnum } from '../chains.js';
 const CHAIN_IDS: Record<string, bigint> = {
   eth: 1n, op: 10n, flr: 14n, cro: 25n, rsk: 30n, xdc: 50n, bsc: 56n,
   xdai: 100n, fuse: 122n, uni: 130n, matic: 137n, monad: 143n, sonic: 146n,
-  manta: 169n, xlayer: 196n, opbnb: 204n, lens: 232n, frax: 252n, era: 324n,
+  manta: 169n, xlayer: 196n, opbnb: 204n, lens: 232n, frax: 252n, boba: 288n, era: 324n,
   stable: 988n, hyper: 999n, metis: 1088n, lisk: 1135n, sei: 1329n, story: 1514n,
   gravity: 1625n, soneium: 1868n, swell: 1923n, ron: 2020n, abs: 2741n,
   morph: 2818n, tempo: 4217n, megaeth: 4326n, hood: 4663n, world: 480n,
