@@ -40,16 +40,16 @@ export const sanitizeBridgeError = (value: unknown): BridgeErrorDetail => {
   const definition = typeof raw.error_code === 'string' ? definitions.get(raw.error_code) : undefined;
   const result: BridgeErrorDetail = { ...(definition ?? BRIDGE_ERRORS.UNKNOWN) };
   for (const [key, allowed] of [
-    ['aggregatorId', new Set<string>(BRIDGE_AGGREGATORS)], ['provider', new Set(['relay', 'socket', 'layerswap', 'context'])],
+    ['aggregatorId', new Set<string>(BRIDGE_AGGREGATORS)],
     ['bridgeId', bridges], ['chainId', chains], ['toChainId', chains], ['method', methods],
-    ['operation', new Set(['getQuote', 'buildTx', 'verifyTx', 'verifyLayerSwapTx'])],
-    ['requestKind', new Set(['relay_chains', 'relay_quote', 'socket_quote', 'layerswap_orders', 'backend_quote', 'backend_build'])],
+    ['operation', new Set(['getQuote', 'buildTx', 'verifyTx'])],
+    ['requestKind', new Set(['backend_quote', 'backend_build'])],
     ['calldataFormat', new Set(['missing', 'empty', 'valid', 'invalid'])],
   ] as const) {
     const item = raw[key];
     if (typeof item === 'string') {
       if (allowed.has(item)) Object.assign(result, { [key]: item });
-      else if (['aggregatorId', 'provider', 'bridgeId', 'chainId', 'toChainId'].includes(key)) Object.assign(result, { [key]: 'unknown' });
+      else if (['aggregatorId', 'bridgeId', 'chainId', 'toChainId'].includes(key)) Object.assign(result, { [key]: 'unknown' });
     }
   }
   for (const key of ['selector', 'routerSelector', 'protocolSelector'] as const) {
@@ -62,7 +62,6 @@ export const sanitizeBridgeError = (value: unknown): BridgeErrorDetail => {
     if (typeof item === 'number' && Number.isSafeInteger(item) && item >= 0 && item <= 10_000_000) result[key] = item;
   }
   if (typeof raw.commandByte === 'number' && Number.isInteger(raw.commandByte) && raw.commandByte >= 0 && raw.commandByte <= 255) result.commandByte = raw.commandByte;
-  if (typeof raw.httpStatus === 'number' && Number.isInteger(raw.httpStatus) && raw.httpStatus >= 100 && raw.httpStatus <= 599) result.httpStatus = raw.httpStatus;
   for (const key of ['hasDestinationCall', 'blocking', 'pass', 'routerPass', 'fromPass', 'toPass', 'receiverPass'] as const) {
     const item = raw[key];
     if (typeof item === 'boolean') result[key] = item;

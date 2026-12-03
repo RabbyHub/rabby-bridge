@@ -1,5 +1,4 @@
 import { BRIDGE_ERRORS, BridgeError, asBridgeError, reportBridgeError } from './errors/index.js';
-import { InvalidBridgeCalldataError } from './calldata/index.js';
 import type { BridgeCallExpectation } from './calldata/expect.js';
 import type { BridgeAggregatorId } from './consts.js';
 import { isSupportedBridgeAggregator, isSupportedBridgeChain } from './list.js';
@@ -21,7 +20,6 @@ export {
 export type {
   BridgeApi,
   BridgeBuildTxParams,
-  BridgeQuote,
   BridgeQuoteListItem,
   BridgeQuoteListParams,
   BridgeValidationOptions,
@@ -67,10 +65,9 @@ const readBuildAttachment = (
   value: unknown,
 ): { tx?: BridgeTx; orderData?: unknown } => {
   if (!value || typeof value !== 'object') return {};
-  const record = value as BridgeTx & { tx?: BridgeTx; order_data?: unknown };
-  const wrapped = Boolean(record.tx && !record.to && !record.data);
+  const record = value as BridgeTx & { order_data?: unknown };
   return {
-    tx: wrapped ? record.tx : (record as BridgeTx),
+    tx: record as BridgeTx,
     orderData: record.order_data,
   };
 };
@@ -124,21 +121,16 @@ export const getQuote = async (
       slippage: requireSlippage(params.slippage),
     };
 
-    const quotes = api.getBridgeQuoteListV2
-      ? await api.getBridgeQuoteListV2(baseParams).catch((error) => {
-          throw asBridgeError(
-            error,
-            BRIDGE_ERRORS.BACKEND_QUOTE_REQUEST_FAILED,
-            { requestKind: 'backend_quote' },
-          );
-        })
-      : await api.getBridgeQuoteV2?.(baseParams).catch((error) => {
-          throw asBridgeError(
-            error,
-            BRIDGE_ERRORS.BACKEND_QUOTE_REQUEST_FAILED,
-            { requestKind: 'backend_quote' },
-          );
-        });
+    if (typeof api.getBridgeQuoteListV2 !== 'function') {
+      throw new BridgeError(BRIDGE_ERRORS.MISSING_QUOTE_API);
+    }
+    const quotes = await api.getBridgeQuoteListV2(baseParams).catch((error) => {
+      throw asBridgeError(
+        error,
+        BRIDGE_ERRORS.BACKEND_QUOTE_REQUEST_FAILED,
+        { requestKind: 'backend_quote' },
+      );
+    });
     if (!quotes) throw new BridgeError(BRIDGE_ERRORS.MISSING_QUOTE_API);
 
     return quotes.filter((quote) => {
@@ -186,8 +178,7 @@ export const buildTx = async (
       toChainId: params.toChainId,
       toTokenId: params.toTokenId,
       toTokenRawAmount: params.toTokenRawAmount ?? quotedToAmount(quoteKey),
-      // 旧接口会重新询价，不绑定原报价 ID。
-      quoteKey: typeof api.buildBridgeTx === 'function' ? quoteKey : undefined,
+      quoteKey,
       slippage: params.slippage,
     };
     const buildParams = {
@@ -202,30 +193,21 @@ export const buildTx = async (
       slippage: requireSlippage(params.slippage),
     };
 
-    const built = api.buildBridgeTx
-      ? await api
-          .buildBridgeTx({
-            ...buildParams,
-            quote_key: quoteKey,
-          })
-          .catch((error) => {
-            throw asBridgeError(
-              error,
-              BRIDGE_ERRORS.BACKEND_BUILD_REQUEST_FAILED,
-              { requestKind: 'backend_build' },
-            );
-          })
-      : await api
-          .getBridgeQuoteTxV2?.({
-            ...buildParams,
-          })
-          .catch((error) => {
-            throw asBridgeError(
-              error,
-              BRIDGE_ERRORS.BACKEND_BUILD_REQUEST_FAILED,
-              { requestKind: 'backend_build' },
-            );
-          });
+    if (typeof api.buildBridgeTx !== 'function') {
+      throw new BridgeError(BRIDGE_ERRORS.MISSING_BUILD_API);
+    }
+    const built = await api
+      .buildBridgeTx({
+        ...buildParams,
+        quote_key: quoteKey,
+      })
+      .catch((error) => {
+        throw asBridgeError(
+          error,
+          BRIDGE_ERRORS.BACKEND_BUILD_REQUEST_FAILED,
+          { requestKind: 'backend_build' },
+        );
+      });
     const attached = readBuildAttachment(built);
     const tx = attached.tx;
 
@@ -239,7 +221,7 @@ export const buildTx = async (
       tx,
       {
         ...expectation,
-        orderData: attached.orderData ?? params.orderData,
+        orderData: attached.orderData,
       },
       params,
       'buildTx',
@@ -257,63 +239,4 @@ export const buildTx = async (
   }
 };
 
-export const getQuoteListWithTx = async (
-  aggregatorId: string,
-  params: BridgeQuoteListParams,
-  api: BridgeApi,
-): Promise<Array<BridgeQuoteListItem & { tx: BridgeTx }>> => {
-  const quotes = await getQuote(aggregatorId, params, api);
-
-  const settled: Array<(BridgeQuoteListItem & { tx: BridgeTx }) | null> =
-    await Promise.all(
-      quotes.map(async (quote) => {
-        try {
-          const tx = await buildTx(
-            aggregatorId,
-            {
-              ...params,
-              bridgeId: quote.bridge_id,
-              quoteKey: quote.quote_key,
-              toTokenRawAmount:
-                quote.to_token_raw_amount_hex_str ??
-                (Number.isSafeInteger(quote.to_token_raw_amount)
-                  ? String(quote.to_token_raw_amount)
-                  : undefined),
-            },
-            api,
-          );
-
-          return {
-            ...quote,
-            tx,
-          };
-        } catch (error) {
-          if (
-            error instanceof InvalidBridgeContractError ||
-            error instanceof InvalidBridgeCalldataError
-          ) {
-            // Calldata 校验失败已上报，避免重复。
-            if (error instanceof InvalidBridgeContractError) {
-              reportBridgeError(params.onError, error, {
-                aggregatorId,
-                chainId: params.fromChainId,
-                toChainId: params.toChainId,
-                bridgeId: quote.bridge_id,
-                operation: 'buildTx',
-              });
-            }
-            return null;
-          }
-          throw error;
-        }
-      }),
-    );
-
-  return settled.filter(
-    (quote): quote is BridgeQuoteListItem & { tx: BridgeTx } => quote !== null,
-  );
-};
-
 export const getQuoteList = getQuote;
-
-export const buildBridgeQuoteTx = buildTx;

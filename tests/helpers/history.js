@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { _TypedDataEncoder } from '@ethersproject/hash';
 import { decodeBridgeCalldata, validateBridgeCalldata, validateBridgeTx } from '../../dist/index.js';
 import { verifyLayerSwapRecord } from './layerswap.js';
-import { BRIDGE_ERRORS, BridgeError } from '../../dist/errors/index.js';
 import { RELAY_EVM_CHAIN_IDS, relayOrder } from '../../dist/calldata/relay/order.js';
 import { address, array, object, text, uint, tokenAddress } from './history-data.js';
 import { evmChainId } from '../../dist/calldata/chains.js';
@@ -18,8 +17,8 @@ const relayChains = (value) => {
     const protocol = object(v2);
     const entry = { evmId: uint(c.id), protocolId: text(protocol.chainId), depository: address(protocol.depository) };
     if (!Object.prototype.hasOwnProperty.call(RELAY_EVM_CHAIN_IDS, entry.protocolId)) continue;
-    if (RELAY_EVM_CHAIN_IDS[entry.protocolId] !== entry.evmId) throw new BridgeError(BRIDGE_ERRORS.RELAY_PROTOCOL_CHAIN_MISMATCH);
-    if (result.some((other) => other.evmId === entry.evmId || other.protocolId === entry.protocolId)) throw new BridgeError(BRIDGE_ERRORS.AMBIGUOUS_RELAY_CHAIN);
+    if (RELAY_EVM_CHAIN_IDS[entry.protocolId] !== entry.evmId) throw new Error('Relay protocol chain mismatch');
+    if (result.some((other) => other.evmId === entry.evmId || other.protocolId === entry.protocolId)) throw new Error('ambiguous Relay chain');
     result.push(entry);
   }
   return result;
@@ -36,13 +35,19 @@ export const providerHistoryResponse = (item) => JSON.parse(providerHistoryBody(
 export const replayProviderHistory = async (item, raw = providerHistoryResponse(item)) => {
   const parsed = decodeBridgeCalldata(item.aggregatorId, item.tx);
   assert.ok(parsed, 'unsupported source calldata');
+  const provider = item.providerHistory.provider;
+  const relayRequest = provider === 'relay'
+    ? raw.requests.find((request) => request.data.inTxs.some((tx) => tx.hash.toLowerCase() === item.txHash.toLowerCase()))
+    : undefined;
   validateBridgeTx(item.aggregatorId, item.chainKey, item.bridgeId, item.tx, {
     userAddress: item.tx.from, fromTokenId: item.expected.sourceToken,
     fromTokenRawAmount: item.expected.sourceAmount, toChainId: item.toChainKey,
-    toTokenId: item.expected.outputToken, toTokenRawAmount: item.expected.minOutputAmount, slippage: '0',
-  }, { allowMissingRelayOrder: true });
+    toTokenId: item.expected.outputToken,
+    toTokenRawAmount: item.expected.expectedOutputAmount ?? item.expected.minOutputAmount,
+    slippage: '0.01',
+    ...(relayRequest ? { orderData: relayRequest.orderData } : {}),
+  });
   assert.equal(validateBridgeCalldata(item.aggregatorId, item.chainKey, item.tx).ok, true, 'invalid local source calldata');
-  const provider = item.providerHistory.provider;
   if (provider === 'layerswap') {
     const row = raw.data.find((row) => BigInt(row.swap.metadata.sequence_number) === BigInt(parsed.orderId));
     assert.ok(row, 'missing matching LayerSwap order');
