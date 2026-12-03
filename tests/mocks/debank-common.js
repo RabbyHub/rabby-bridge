@@ -19,6 +19,7 @@ export const CHAINS_ENUM = {
   ARBITRUM: 'ARBITRUM',
   CELO: 'CELO',
   AVAX: 'AVAX',
+  BOBA: 'BOBA',
   LINEA: 'LINEA',
   BLAST: 'BLAST',
   SCRL: 'SCRL',

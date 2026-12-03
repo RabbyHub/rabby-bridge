@@ -87,6 +87,7 @@ export const SERVER_ID_TO_CHAIN_ENUM = {
   celo: CHAINS_ENUM.CELO,
   hemi: 'HEMI' as ChainEnum,
   avax: CHAINS_ENUM.AVAX,
+  boba: CHAINS_ENUM.BOBA,
   sophon: 'SOPHON' as ChainEnum,
   ink: 'INK' as ChainEnum,
   linea: CHAINS_ENUM.LINEA,

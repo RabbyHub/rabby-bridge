@@ -248,6 +248,39 @@ describe('complete onchain calldata test units', () => {
     expect(check.ok).toBe(false);
     expect(check.reason).toContain('receiver');
   });
+
+  test('[Socket] native-op-stack resolves Mantle ETH deposits to WETH', () => {
+    const item = find('socket', 'native-op-stack');
+    const baseBridge = '3154cf16ccdb4c6d922629664174b904d80f2c35';
+    const mantleBridge = '95fc37a27a2f68e3a647cdc081f0a89bb47c3012';
+    expect(item.tx.data.toLowerCase()).toContain(baseBridge);
+    const mantleTx = { ...item.tx, data: item.tx.data.toLowerCase().replaceAll(baseBridge, mantleBridge) };
+    const weth = '0xdeaddeaddeaddeaddeaddeaddeaddeaddead1111';
+    const parsed = decodeBridgeCalldata('socket', mantleTx);
+    expect(parsed).toMatchObject({
+      protocolMethod: 'depositETHTo', destinationChainId: 5000n, outputToken: weth,
+    });
+    const expectation = { ...intent(item), toChainId: 'mnt', toTokenId: weth };
+    expect(validateBridgeCalldata('socket', item.chainKey, mantleTx, expectation).ok).toBe(true);
+    const nativeCheck = validateBridgeCalldata('socket', item.chainKey, mantleTx, {
+      ...expectation, toTokenId: 'mnt',
+    });
+    expect(nativeCheck.errors.map((error) => error.error_code)).toEqual(['BRIDGE_TO_TOKEN_MISMATCH']);
+  });
+
+  test('[Socket] cctp-v2 resolves World Chain domain 14 and canonical USDC', () => {
+    const item = providers.find((entry) => entry.bridgeId === 'cctp-v2');
+    const parsedOrig = decodeBridgeCalldata('socket', item.tx);
+    const burnSelector = '8e0250ee';
+    const burnPos = item.tx.data.toLowerCase().indexOf(burnSelector);
+    expect(burnPos).toBeGreaterThan(-1);
+    const domainOffset = (burnPos - 2) / 2 + 4 + 32;
+    const worldTx = { ...item.tx, data: replaceWord(item.tx.data, domainOffset, 'e') };
+    const parsed = decodeBridgeCalldata('socket', worldTx);
+    expect(parsed.destinationChainId).toBe(480n);
+    expect(parsed.outputToken).toBe('0x79a02482a880bce3f13e09da970dc34db4cd24d1');
+    expect(parsed.sourceAmount).toBe(parsedOrig.sourceAmount);
+  });
 });
 
 describe('deferred chain-state output fields', () => {
