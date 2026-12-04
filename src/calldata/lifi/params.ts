@@ -272,7 +272,9 @@ export const applyGasZipData = (parsed: ParsedBridgeCall, raw: AbiValue): void =
 export const applySquidData = (parsed: ParsedBridgeCall, raw: AbiValue, withSwap = false): void => {
   const data = asRecord(raw);
   const routeType = asBigint(data.routeType);
-  if (routeType > 2n) {
+  // RouteType.CallBridge (1) executes unreviewed sourceCalls and pays bridgeData.receiver;
+  // reject it and any out-of-range routeType rather than reading destinationAddress as receiver.
+  if (routeType !== 0n && routeType !== 2n) {
     throw new BridgeError(BRIDGE_ERRORS.CALLDATA_DECODE_FAILED);
   }
   const depositAssetId = asString(data.depositAssetId);

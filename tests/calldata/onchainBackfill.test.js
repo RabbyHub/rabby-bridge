@@ -454,9 +454,9 @@ describe('on-chain backfill real mainnet fixtures (99 txs across 23 paths)', () 
       expect(err.errors.map((e) => e.error_code)).toContain('BRIDGE_RECEIVER_MISMATCH');
     });
 
-    test('Squid startBridgeTokensViaSquid validates depositAssetId as sourceToken and handles CallBridge/invalid routeType', () => {
-      const buildSquidTx = ({ sendingAssetId, depositAssetId, routeType, destinationAddress, payload = '' }) => {
-        const bridgeData = buildBridgeData({ sendingAssetId, receiver: user, minAmount: 1000000n });
+    test('Squid startBridgeTokensViaSquid validates depositAssetId as sourceToken and rejects CallBridge/invalid routeType', () => {
+      const buildSquidTx = ({ sendingAssetId, depositAssetId, routeType, receiver = user, destinationAddress, payload = '' }) => {
+        const bridgeData = buildBridgeData({ sendingAssetId, receiver, minAmount: 1000000n });
         const squidData = encodeTuple(
           [routeType, 'DYNAMIC', 'DYNAMIC', 'DYNAMIC', depositAssetId, 'DYNAMIC', 'DYNAMIC', 0n, 0n],
           [
@@ -494,32 +494,28 @@ describe('on-chain backfill real mainnet fixtures (99 txs across 23 paths)', () 
       }));
       expect(tokenErr.errors.map((e) => e.error_code)).toContain('BRIDGE_FROM_TOKEN_MISMATCH');
 
-      // routeType=1 (CallBridge) has no reviewed mainnet usage here and still enforces destinationAddress & empty payload.
-      const callBridgeMismatchTx = buildSquidTx({
-        sendingAssetId: usdcEth,
-        depositAssetId: usdcEth,
-        routeType: 1n,
-        destinationAddress: other,
-      });
-      const receiverErr = expectCalldataError(() => validateBridgeTx('lifi', 'eth', 'squid', callBridgeMismatchTx, {
-        userAddress: user,
-        fromTokenId: usdcEth,
-        fromTokenRawAmount: '1000000',
-        toChainId: 'base',
-        toTokenId: 'base',
-        slippage: 0,
-      }));
-      expect(receiverErr.errors.map((e) => e.error_code)).toContain('BRIDGE_RECEIVER_MISMATCH');
-
-      const callBridgePayloadTx = buildSquidTx({
-        sendingAssetId: usdcEth,
-        depositAssetId: usdcEth,
-        routeType: 1n,
-        destinationAddress: user,
-        payload: 'deadbeef',
-      });
-      const payloadErr = expectCalldataError(() => validateBridgeTx('lifi', 'eth', 'squid', callBridgePayloadTx));
-      expect(payloadErr.errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
+      // routeType=1 (CallBridge) pays bridgeData.receiver and executes unreviewed sourceCalls; reject all variants.
+      for (const variant of [
+        { receiver: other, destinationAddress: user },
+        { receiver: user, destinationAddress: other },
+        { receiver: user, destinationAddress: user },
+      ]) {
+        const callBridgeTx = buildSquidTx({
+          sendingAssetId: usdcEth,
+          depositAssetId: usdcEth,
+          routeType: 1n,
+          ...variant,
+        });
+        const callBridgeErr = expectCalldataError(() => validateBridgeTx('lifi', 'eth', 'squid', callBridgeTx, {
+          userAddress: user,
+          fromTokenId: usdcEth,
+          fromTokenRawAmount: '1000000',
+          toChainId: 'base',
+          toTokenId: 'base',
+          slippage: 0,
+        }));
+        expect(callBridgeErr.errors.map((e) => e.error_code)).toContain('BRIDGE_CALLDATA_DECODE_FAILED');
+      }
 
       // routeType=3 is invalid in SquidFacet and fails decode.
       const invalidRouteTx = buildSquidTx({
