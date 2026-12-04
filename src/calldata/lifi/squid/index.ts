@@ -8,11 +8,11 @@ import { lifiBridgeMethod } from '../method.js';
 export const methods: CalldataMethod[] = [
   lifiBridgeMethod(
     'startBridgeTokensViaSquid', '0x3f313808', [squidDataParam], false,
-    (parsed, args) => applySquidData(parsed, args.squidData)
+    (parsed, args) => applySquidData(parsed, args.squidData, false)
   ),
   lifiBridgeMethod(
     'swapAndStartBridgeTokensViaSquid', '0xa8f66666', [squidDataParam], true,
-    (parsed, args) => applySquidData(parsed, args.squidData)
+    (parsed, args) => applySquidData(parsed, args.squidData, true)
   ),
 ];
 
