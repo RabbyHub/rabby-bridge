@@ -87,6 +87,20 @@ describe('reported bridge path regressions', () => {
       .toContain('BRIDGE_TO_CHAIN_MISMATCH');
   });
 
+  test('Eco rejects unreviewed non-HyperEVM intermediate CCTP chains', () => {
+    const hyperUsdc = '0xb88339cb7199b77e23db6e890353e22632ba630f';
+    const baseUsdc = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+    const withIntermediateChain = (chainId, usdc) => {
+      const ecoStart = eco.tx.data.indexOf('df00f8fa');
+      const tail = replace(eco.tx.data.slice(ecoStart), word(999).slice(2), word(chainId).slice(2))
+        .replaceAll(hyperUsdc.slice(2), usdc.slice(2));
+      return eco.tx.data.slice(0, ecoStart) + tail;
+    };
+
+    rejectsReceiver(eco, withIntermediateChain(8453, baseUsdc));
+    rejectsReceiver(eco, withIntermediateChain(999999, baseUsdc));
+  });
+
   const uniswap = records[1];
   const router = '0x661e93cca42afacb172121ef892830ca3b70f08d';
   const handler = '0x9610954acdca5ff7905f051a040ce33fe613c60e';

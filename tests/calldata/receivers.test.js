@@ -761,4 +761,212 @@ describe('refund beneficiaries are checked independently of the final receiver',
       validateBridgeTx('lifi', 'eth', 'across', lifiRefundToCollector, collectorIntent));
     expect(badRefund.errors.map((e) => e.error_code)).toContain(code);
   });
+
+  describe('[LiFi] AcrossV4 parsing and validation', () => {
+    const baseWeth = '0x4200000000000000000000000000000000000006';
+    const wethEth = '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
+    const router = getBridgeRouter('lifi', 'eth');
+
+    const buildV4Tx = (shape, opts = {}) => {
+      const {
+        sendingAssetId = input,
+        bridgeAmount = 10000000n,
+        receivingAssetId = output,
+        receiverAddress = user,
+        outputAmount = 9900000n,
+        outputAmountMultiplier = 10n ** 18n,
+        destinationChainId = 8453,
+        hasDestinationCall = false,
+        messageHex = '',
+      } = opts;
+      const msgBytesLen = messageHex.length / 2;
+      const msgPad = messageHex ? messageHex.padEnd(Math.ceil(messageHex.length / 64) * 64, '0') : '';
+      const messageTail = words([352, msgBytesLen]) + msgPad;
+      const bridge = words([
+        1, 320, 352, 0, sendingAssetId, user, bridgeAmount, destinationChainId,
+        shape === 'swap' ? 1 : 0, hasDestinationCall ? 1 : 0, 0, 0,
+      ]);
+      const across = words([
+        receiverAddress, user, sendingAssetId, receivingAssetId,
+        outputAmount, outputAmountMultiplier, 0, 1794499200, 1794501000, 0,
+      ]) + messageTail;
+      const packed = words([
+        0, receiverAddress, user, destinationChainId, receivingAssetId,
+        outputAmount, 0, 1794499200, 1794501000, 0,
+      ]) + messageTail;
+      let data;
+      if (shape === 'standard') {
+        data = '0xa1f1ce43' + words([64, 64 + bridge.length / 2]) + bridge + across;
+      } else if (shape === 'swap') {
+        const swaps = words([1, 32, input, input, sendingAssetId, sendingAssetId, bridgeAmount, 224, 1, 0]);
+        data = '0x1794958f' + words([96, 96 + bridge.length / 2, 96 + (bridge.length + swaps.length) / 2]) + bridge + swaps + across;
+      } else if (shape === 'packed_erc20') {
+        data = '0x7260352d' + words([96, sendingAssetId, bridgeAmount]) + packed;
+      } else {
+        data = '0x72dd147e' + word(32) + packed;
+      }
+      return {
+        from: user,
+        to: router,
+        data,
+        value: shape === 'packed_native' ? `0x${bridgeAmount.toString(16)}` : '0x0',
+        chainId: 1,
+      };
+    };
+
+    test.each(['standard', 'swap', 'packed_erc20', 'packed_native'])(
+      '%s marks wrapped-native delivery as across-native and passes native toToken validation',
+      (shape) => {
+        const bridgeAmount = 10n ** 17n;
+        const outputAmount = 99n * 10n ** 15n;
+        const tx = buildV4Tx(shape, {
+          sendingAssetId: wethEth,
+          bridgeAmount,
+          receivingAssetId: baseWeth,
+          outputAmount,
+          outputAmountMultiplier: 99n * 10n ** 16n,
+        });
+        const parsed = decodeBridgeCalldata('lifi', tx);
+        expect(parsed.outputToken).toBeUndefined();
+        expect(parsed.bridgeOutputToken).toBe(baseWeth);
+        expect(parsed.outputTokenReference).toMatchObject({
+          protocol: 'across-native',
+          token: baseWeth,
+          destinationChainId: 8453n,
+        });
+        expect(parsed.unresolvedFields).toEqual(['outputToken']);
+
+        const res = validateBridgeTx('lifi', 'eth', 'across', tx, {
+          userAddress: user,
+          fromTokenId: shape === 'packed_native' ? 'eth' : wethEth,
+          fromTokenRawAmount: bridgeAmount.toString(),
+          toChainId: 'base',
+          toTokenId: 'base',
+          toTokenRawAmount: outputAmount.toString(),
+          slippage: '0.01',
+        });
+        expect(res).toMatchObject({ pass: true, fromPass: true, toPass: false, receiverPass: true, errors: [] });
+      }
+    );
+
+    test('non-wrapped ERC20 delivery retains outputToken and rejects mismatched toToken', () => {
+      const tx = buildV4Tx('standard', { receivingAssetId: output });
+      const parsed = decodeBridgeCalldata('lifi', tx);
+      expect(parsed.outputToken).toBe(output);
+      expect(parsed.unresolvedFields).toEqual([]);
+
+      expect(validateBridgeTx('lifi', 'eth', 'across', tx, intent)).toMatchObject({ pass: true, toPass: true });
+
+      const mismatch = expectCalldataError(() =>
+        validateBridgeTx('lifi', 'eth', 'across', tx, { ...intent, toTokenId: 'base' }));
+      expect(mismatch.errors.map((e) => e.error_code)).toContain('BRIDGE_TO_TOKEN_MISMATCH');
+    });
+
+    test('swapAndStartBridgeTokensViaAcrossV4 enforces outputAmountMultiplier on-chain floor', () => {
+      const minAmount = 100000000n; // 100 USDC (6 decimals)
+      const scaledMultiplier = 995n * 10n ** 27n; // 0.995 * 1e18 * 10^(18 - 6)
+      const expectedMin = (minAmount * scaledMultiplier) / 10n ** 18n;
+      const tx = buildV4Tx('swap', {
+        bridgeAmount: minAmount,
+        receivingAssetId: '0x55d398326f99059ff775485246999027b3197955',
+        outputAmount: 1n,
+        outputAmountMultiplier: scaledMultiplier,
+      });
+      expect(decodeBridgeCalldata('lifi', tx).minOutputAmount).toBe(expectedMin);
+      expect(validateBridgeTx('lifi', 'eth', 'across', tx, {
+        ...intent,
+        fromTokenRawAmount: minAmount.toString(),
+        toTokenId: '0x55d398326f99059ff775485246999027b3197955',
+        toTokenRawAmount: expectedMin.toString(),
+      })).toMatchObject({ pass: true, toPass: true });
+
+      const zeroMultiplierTx = buildV4Tx('swap', {
+        bridgeAmount: minAmount,
+        outputAmount: 9900000n,
+        outputAmountMultiplier: 0n,
+      });
+      const err = expectCalldataError(() =>
+        validateBridgeTx('lifi', 'eth', 'across', zeroMultiplierTx, {
+          ...intent,
+          fromTokenRawAmount: minAmount.toString(),
+        }));
+      expect(err.errors.map((e) => e.error_code)).toContain('BRIDGE_MIN_RECEIVE_MISMATCH');
+    });
+
+    test('rejects unreviewed ReceiverAcrossV4 destination calls and empty-message hasDestinationCall flags', () => {
+      const arbitraryMsg = words([123, 96, user, 1, 32, other, other, output, 0, 100, 224, 0, 4]) + '12345678'.padEnd(64, '0');
+      const withMessageTx = buildV4Tx('swap', {
+        receiverAddress: other,
+        hasDestinationCall: true,
+        messageHex: arbitraryMsg,
+      });
+      const parsedMsg = decodeBridgeCalldata('lifi', withMessageTx);
+      expect(parsedMsg.hasDestinationCall).toBe(true);
+      expect(parsedMsg.destinationCallData).toBe(`0x${arbitraryMsg}`);
+      expect(parsedMsg.receiver).toBeUndefined();
+      expect(parsedMsg.outputToken).toBeUndefined();
+      expect(parsedMsg.minOutputAmount).toBeUndefined();
+
+      const msgErr = expectCalldataError(() =>
+        validateBridgeTx('lifi', 'eth', 'across', withMessageTx, intent));
+      expect(msgErr.errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
+
+      const flagOnlyTx = buildV4Tx('standard', { hasDestinationCall: true });
+      const flagErr = expectCalldataError(() =>
+        validateBridgeTx('lifi', 'eth', 'across', flagOnlyTx, intent));
+      expect(flagErr.errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
+
+      const packedMsgTx = buildV4Tx('packed_erc20', {
+        receiverAddress: other,
+        messageHex: arbitraryMsg,
+      });
+      const packedErr = expectCalldataError(() =>
+        validateBridgeTx('lifi', 'eth', 'across', packedMsgTx, intent));
+      expect(packedErr.errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
+    });
+
+    test('Linea (59144) marks WETH as across-native while enforcing toToken on ERC20', () => {
+      const lineaWeth = '0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f';
+      const lineaUsdc = '0x176211869ca2b568f2a7d4ee941e073a821ee1ff';
+      const wethTx = buildV4Tx('standard', {
+        sendingAssetId: wethEth,
+        bridgeAmount: 10n ** 17n,
+        receivingAssetId: lineaWeth,
+        outputAmount: 99n * 10n ** 15n,
+        destinationChainId: 59144,
+      });
+      const parsedWeth = decodeBridgeCalldata('lifi', wethTx);
+      expect(parsedWeth.outputToken).toBeUndefined();
+      expect(parsedWeth.outputTokenReference).toMatchObject({
+        protocol: 'across-native',
+        token: lineaWeth,
+        destinationChainId: 59144n,
+      });
+      expect(validateBridgeTx('lifi', 'eth', 'across', wethTx, {
+        userAddress: user,
+        fromTokenId: wethEth,
+        fromTokenRawAmount: (10n ** 17n).toString(),
+        toChainId: 'linea',
+        toTokenId: 'linea',
+        toTokenRawAmount: (99n * 10n ** 15n).toString(),
+        slippage: '0.01',
+      })).toMatchObject({ pass: true, toPass: false, errors: [] });
+
+      const erc20Tx = buildV4Tx('standard', {
+        receivingAssetId: lineaUsdc,
+        destinationChainId: 59144,
+      });
+      const parsedErc20 = decodeBridgeCalldata('lifi', erc20Tx);
+      expect(parsedErc20.outputToken).toBe(lineaUsdc);
+      expect(parsedErc20.unresolvedFields).toEqual([]);
+
+      const mismatch = expectCalldataError(() =>
+        validateBridgeTx('lifi', 'eth', 'across', erc20Tx, {
+          ...intent,
+          toChainId: 'linea',
+          toTokenId: other,
+        }));
+      expect(mismatch.errors.map((e) => e.error_code)).toContain('BRIDGE_TO_TOKEN_MISMATCH');
+    });
+  });
 });
