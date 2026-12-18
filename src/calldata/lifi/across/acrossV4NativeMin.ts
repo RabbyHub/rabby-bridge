@@ -1,5 +1,6 @@
 import { asBigint, asRecord, asString, decodeCall } from '../../abi.js';
 import type { CalldataMethod } from '../../abi.js';
+import { applyAcrossMessage } from '../../destination.js';
 import { accountFromBytes32 } from '../../hex.js';
 import { acrossPackedParam } from '../params.js';
 
@@ -9,7 +10,7 @@ export const startBridgeTokensViaAcrossV4NativeMin: CalldataMethod = {
   decode(data, value) {
     const args = decodeCall([acrossPackedParam], data);
     const parameters = asRecord(args.parameters);
-    return {
+    return applyAcrossMessage({
       aggregatorId: 'lifi',
       method: 'startBridgeTokensViaAcrossV4NativeMin',
       kind: 'bridge',
@@ -20,6 +21,6 @@ export const startBridgeTokensViaAcrossV4NativeMin: CalldataMethod = {
       refundRecipients: [accountFromBytes32(asString(parameters.depositor))],
       outputToken: accountFromBytes32(asString(parameters.receivingAssetId)),
       minOutputAmount: asBigint(parameters.outputAmount),
-    };
+    }, asString(parameters.message));
   },
 };

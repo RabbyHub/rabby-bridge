@@ -12,6 +12,7 @@ import { accountFromBytes32 } from '../hex.js';
 import type { ParsedBridgeCall } from '../types.js';
 import { readMayanProtocol } from '../mayan/readProtocol.js';
 import { LAYERZERO_CHAINS, subtractFees } from '../protocols.js';
+import { applyAcrossMessage } from '../destination.js';
 import { readLifiDestination } from './destination.js';
 import { swapDataParam } from './swapData.js';
 export { applyFirstSwap, swapDataArrayParam, swapDataParam } from './swapData.js';
@@ -180,18 +181,58 @@ export const applyBridgeData = (method: string, raw: AbiValue): ParsedBridgeCall
   };
 };
 
-export const applyAcrossData = (parsed: ParsedBridgeCall, raw: AbiValue): void => {
+export const applyAcrossData = (
+  parsed: ParsedBridgeCall,
+  raw: AbiValue,
+  withSwap = false,
+  hasDestinationCall = false
+): void => {
   const data = asRecord(raw);
   parsed.refundRecipients = [accountFromBytes32(asString(data.refundAddress))];
   parsed.receiver = accountFromBytes32(asString(data.receiverAddress));
   parsed.outputToken = accountFromBytes32(asString(data.receivingAssetId));
-  parsed.minOutputAmount = asBigint(data.outputAmount);
+  parsed.minOutputAmount = withSwap
+    ? ((parsed.bridgeAmount ?? 0n) * asBigint(data.outputAmountMultiplier)) / 10n ** 18n
+    : asBigint(data.outputAmount);
+  const message = asString(data.message);
+  if (message !== '0x') {
+    applyAcrossMessage(parsed, message);
+    parsed.hasDestinationCall = true;
+  } else if (hasDestinationCall) {
+    parsed.hasDestinationCall = true;
+    parsed.bridgeReceiver = parsed.receiver;
+    parsed.bridgeOutputToken = parsed.outputToken;
+    parsed.bridgeOutputAmount = parsed.minOutputAmount;
+    delete parsed.receiver;
+    delete parsed.outputToken;
+    delete parsed.minOutputAmount;
+  } else {
+    applyAcrossMessage(parsed, message);
+  }
 };
 
-export const applyStargateData = (parsed: ParsedBridgeCall, raw: AbiValue): void => {
+export const applyStargateData = (
+  parsed: ParsedBridgeCall,
+  raw: AbiValue,
+  hasDestinationCall = false
+): void => {
   const send = asRecord(asRecord(raw).sendParams);
-  parsed.receiver = accountFromBytes32(asString(send.to));
-  parsed.minOutputAmount = asBigint(send.minAmountLD);
+  const receiver = accountFromBytes32(asString(send.to));
+  const minAmount = asBigint(send.minAmountLD);
+  const composeMsg = asString(send.composeMsg);
+  if (composeMsg !== '0x' || hasDestinationCall) {
+    parsed.hasDestinationCall = true;
+    if (composeMsg !== '0x') {
+      parsed.destinationCallData = composeMsg;
+    }
+    parsed.bridgeReceiver = receiver;
+    parsed.bridgeOutputAmount = minAmount;
+    delete parsed.receiver;
+    delete parsed.minOutputAmount;
+    return;
+  }
+  parsed.receiver = receiver;
+  parsed.minOutputAmount = minAmount;
 };
 
 export const applyRelayDepositoryData = (parsed: ParsedBridgeCall, raw: AbiValue): void => {
@@ -213,17 +254,45 @@ export const applyMayanData = (parsed: ParsedBridgeCall, raw: AbiValue): void =>
   Object.assign(parsed, destination);
 };
 
+const gasZipReceiverFromBytes32 = (word: string): string => {
+  const body = word.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  // GasZipFacet enforces right-padded bytes32(bytes20(addr)) for EVM receivers.
+  if (body.slice(40) === '0'.repeat(24)) {
+    return `0x${body.slice(0, 40)}`;
+  }
+  return `0x${body}`;
+};
+
 export const applyGasZipData = (parsed: ParsedBridgeCall, raw: AbiValue): void => {
   const data = asRecord(raw);
-  parsed.receiver = accountFromBytes32(asString(data.receiverAddress));
+  parsed.receiver = gasZipReceiverFromBytes32(asString(data.receiverAddress));
   parsed.destinationChainRef = asBigint(data.destinationChains).toString();
 };
 
-export const applySquidData = (parsed: ParsedBridgeCall, raw: AbiValue): void => {
+export const applySquidData = (parsed: ParsedBridgeCall, raw: AbiValue, withSwap = false): void => {
   const data = asRecord(raw);
+  const routeType = asBigint(data.routeType);
+  // RouteType.CallBridge (1) executes unreviewed sourceCalls and pays bridgeData.receiver;
+  // reject it and any out-of-range routeType rather than reading destinationAddress as receiver.
+  if (routeType !== 0n && routeType !== 2n) {
+    throw new BridgeError(BRIDGE_ERRORS.CALLDATA_DECODE_FAILED);
+  }
+  const depositAssetId = asString(data.depositAssetId);
   parsed.destinationChainRef = asString(data.destinationChain);
-  parsed.receiver = asString(data.destinationAddress);
-  parsed.sourceToken = asString(data.depositAssetId);
+  parsed.bridgeToken = depositAssetId;
+  if (!withSwap) {
+    parsed.sourceToken = depositAssetId;
+  }
+  const destinationAddress = asString(data.destinationAddress);
+  const payload = asString(data.payload);
+  if (payload !== '0x') {
+    parsed.hasDestinationCall = true;
+    parsed.destinationCallData = payload;
+    parsed.bridgeReceiver = destinationAddress;
+    delete parsed.receiver;
+    return;
+  }
+  parsed.receiver = destinationAddress;
 };
 
 export const polymerDataParam: AbiParam = {
