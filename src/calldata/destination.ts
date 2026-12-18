@@ -6,6 +6,7 @@ import type { ParsedBridgeCall } from './types.js';
 import { calldataDiagnostics } from './diagnostics.js';
 import { ALLOWANCE_HOLDER, HYPEREVM_LIFI_ROUTER, readLifiSwap, readSettlerSwap } from './destinationSwap.js';
 import { AVALANCHE_UNIVERSAL_ROUTER, readUniversalRouterSwap } from './destinationUniswap.js';
+import { LIFI_RECEIVER_ACROSS_V4, readLifiAcrossV4Message } from './lifi/destination.js';
 
 export const destinationCall: AbiParam = {
   name: 'call', kind: 'tuple', components: [
@@ -85,6 +86,9 @@ const readAcrossMessage = (parsed: ParsedBridgeCall, message: string): ParsedBri
       }
     }
     return parsed;
+  }
+  if (handler?.toLowerCase() === LIFI_RECEIVER_ACROSS_V4) {
+    return readLifiAcrossV4Message(parsed, message);
   }
   // Other message handlers can implement arbitrary destination logic.
   const expectedHandler = ACROSS_MESSAGE_HANDLERS[parsed.destinationChainId?.toString() ?? ''] ??
