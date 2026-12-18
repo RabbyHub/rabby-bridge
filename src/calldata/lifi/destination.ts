@@ -124,8 +124,16 @@ export const readLifiAcrossV4Message = (parsed: ParsedBridgeCall, message: strin
   );
   if (resolved) {
     parsed.receiver = resolved.receiver;
-    parsed.outputToken = resolved.outputToken;
-    parsed.minOutputAmount = resolved.minOutputAmount;
+    // ReceiverAcrossV4 catches Executor reverts and transfers bridgeOutputToken to the
+    // same receiver; only claim outputToken/minOutputAmount when both outcomes match.
+    if (resolved.outputToken === parsed.bridgeOutputToken &&
+        resolved.minOutputAmount !== undefined &&
+        parsed.bridgeOutputAmount !== undefined) {
+      parsed.outputToken = resolved.outputToken;
+      parsed.minOutputAmount = resolved.minOutputAmount < parsed.bridgeOutputAmount
+        ? resolved.minOutputAmount
+        : parsed.bridgeOutputAmount;
+    }
   }
   return parsed;
 };

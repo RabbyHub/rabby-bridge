@@ -1019,12 +1019,13 @@ describe('refund beneficiaries are checked independently of the final receiver',
         expect(parsed).toMatchObject({
           destinationChainId: BigInt(destChainId),
           receiver: user,
-          outputToken: zero,
-          minOutputAmount: 9900000n,
           bridgeReceiver: receiverAcrossV4,
           bridgeOutputToken: wrapped,
           bridgeOutputAmount: 9900000n,
+          unresolvedFields: ['outputToken', 'minOutputAmount'],
         });
+        expect(parsed.outputToken).toBeUndefined();
+        expect(parsed.minOutputAmount).toBeUndefined();
         expect(parsed.diagnostics).toMatchObject({
           hasDestinationCall: true,
           destinationCallCount: 1,
@@ -1116,11 +1117,37 @@ describe('refund beneficiaries are checked independently of the final receiver',
           hasDestinationCall: true,
           messageHex: settlerMsg,
         });
-        expect(decodeBridgeCalldata('lifi', settlerTx)).toMatchObject({
+        const settlerParsed = decodeBridgeCalldata('lifi', settlerTx);
+        expect(settlerParsed).toMatchObject({
           receiver: user,
-          outputToken: baseWeth,
-          minOutputAmount: 9500000n,
+          bridgeOutputToken: output,
+          bridgeOutputAmount: 9900000n,
+          unresolvedFields: ['outputToken', 'minOutputAmount'],
         });
+        expect(settlerParsed.outputToken).toBeUndefined();
+        expect(settlerParsed.minOutputAmount).toBeUndefined();
+        const settlerChecked = validateBridgeTx('lifi', 'eth', 'across', settlerTx, {
+          ...intent,
+          toTokenId: baseWeth,
+          toTokenRawAmount: '9500000',
+        });
+        expect(settlerChecked).toMatchObject({
+          pass: true,
+          routerPass: true,
+          fromPass: true,
+          toPass: false,
+          receiverPass: true,
+          errors: [],
+        });
+        expect(settlerChecked.unverifiedFields).toEqual(expect.arrayContaining(['outputToken', 'minOutputAmount']));
+
+        // Tampering final receiver on Settler route must still fail with BRIDGE_RECEIVER_MISMATCH
+        expect(expectCalldataError(() => validateBridgeTx('lifi', 'eth', 'across', settlerTx, {
+          ...intent,
+          receiverAddress: other,
+          toTokenId: baseWeth,
+          toTokenRawAmount: '9500000',
+        })).errors.map((e) => e.error_code)).toContain('BRIDGE_RECEIVER_MISMATCH');
 
         // Tampering Settler recipient away from Base EXECUTOR must reject
         const tamperedSettlerTx = {

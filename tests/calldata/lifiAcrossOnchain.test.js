@@ -78,12 +78,15 @@ describe('[LiFi] real on-chain AcrossV4 fixtures', () => {
       expect(badMinReceive.errors.map((e) => e.error_code)).toContain('BRIDGE_MIN_RECEIVE_MISMATCH');
     });
 
-    test('real destCallSwap tx resolves ReceiverAcrossV4 TokenWrapper unwrap and rejects tampering', () => {
+    test('real destCallSwap tx resolves ReceiverAcrossV4 TokenWrapper receiver without claiming guaranteed native payout', () => {
       const parsed = decodeBridgeCalldata('lifi', destCallCase.tx);
       expect(parsed.hasDestinationCall).toBe(true);
       expect(parsed.receiver).toBe(destCallCase.user);
-      expect(parsed.outputToken).toBe(zero);
-      expect(parsed.minOutputAmount).toBeGreaterThan(0n);
+      expect(parsed.outputToken).toBeUndefined();
+      expect(parsed.minOutputAmount).toBeUndefined();
+      expect(parsed.unresolvedFields).toEqual(['outputToken', 'minOutputAmount']);
+      expect(parsed.bridgeOutputToken).toBe('0x4200000000000000000000000000000000000006');
+      expect(parsed.bridgeOutputAmount).toBeGreaterThan(0n);
       expect(parsed.diagnostics).toMatchObject({
         hasDestinationCall: true,
         destinationCallCount: 1,
@@ -95,10 +98,11 @@ describe('[LiFi] real on-chain AcrossV4 fixtures', () => {
         pass: true,
         routerPass: true,
         fromPass: true,
-        toPass: true,
+        toPass: false,
         receiverPass: true,
         errors: [],
       });
+      expect(ok.unverifiedFields).toEqual(expect.arrayContaining(['outputToken', 'minOutputAmount']));
 
       const wrongReceiver = expectCalldataError(() =>
         validateBridgeTx('lifi', destCallCase.fromChain, destCallCase.bridgeId, destCallCase.tx, expectationFor(destCallCase, {
