@@ -18,8 +18,12 @@ describe('backend-only lightweight entry points', () => {
     }
   });
 
+  const relayOrder = relay.response.protocol.v2.orderData;
   const cases = [
-    ['relay', { ...relay.params, bridgeId: 'relay', allowMissingRelayOrder: true }, relay.tx],
+    ['relay', {
+      ...relay.params, bridgeId: 'relay',
+      toTokenRawAmount: relayOrder.output.payments[0].expectedAmount,
+    }, { ...relay.tx, order_data: relayOrder }],
     ...socket.cases.map((item) => ['socket', { ...socket.params, bridgeId: item.bridgeId }, item.tx]),
     ['lifi', layerParams, layer.tx],
   ];
@@ -27,7 +31,8 @@ describe('backend-only lightweight entry points', () => {
     const onError = jest.fn();
     const quote = { bridge_id: params.bridgeId, quote_key: { quote_id: 'backend-selection' } };
     const api = { getBridgeQuoteListV2: jest.fn(async () => [quote]), buildBridgeTx: jest.fn(async () => tx) };
-    await expect(sdk.getQuoteListWithTx(aggregator, { ...params, onError }, api)).resolves.toEqual([{ ...quote, tx }]);
+    await expect(sdk.getQuoteList(aggregator, { ...params, onError }, api)).resolves.toEqual([quote]);
+    await expect(sdk.buildTx(aggregator, { ...params, quoteKey: quote.quote_key, onError }, api)).resolves.toBe(tx);
     expect(api.getBridgeQuoteListV2).toHaveBeenCalledTimes(1);
     expect(api.buildBridgeTx).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();

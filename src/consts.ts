@@ -8,7 +8,6 @@ export const BRIDGE_ENUM = {
   SOCKET: 'socket',
   RELAY: 'relay',
   STARGATE: 'stargate',
-  NEAR_INTENTS: 'near_intents',
   MAYAN: 'mayan',
   ACROSS: 'across',
 } as const;

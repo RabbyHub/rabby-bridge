@@ -3,7 +3,6 @@ import { BRIDGE_AGGREGATORS } from './consts.js';
 import type { BridgeAggregatorId } from './consts.js';
 import type { ChainEnum } from './chains.js';
 import {
-  BRIDGE_SUPPORT_CHAINS_DATA,
   BRIDGE_ROUTER_WHITELIST_DATA,
   BRIDGE_SPENDER_WHITELIST_DATA,
   BRIDGE_ALT_CONTRACTS_DATA,
@@ -28,9 +27,6 @@ export const BRIDGE_SUPPORT_CHAINS = Object.fromEntries(
       ...((Object.keys(
         BRIDGE_SPENDER_WHITELIST[aggregatorId] || {}
       ) as ChainEnum[])),
-      ...((BRIDGE_SUPPORT_CHAINS_DATA as Partial<
-        Record<BridgeAggregatorId, readonly ChainEnum[]>
-      >)[aggregatorId] || []),
     ]);
 
     return [

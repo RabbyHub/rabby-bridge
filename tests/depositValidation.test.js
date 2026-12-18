@@ -131,8 +131,7 @@ describe('validateDepositBridgeQuote — positive cases (Perps & Gas Account)', 
       bridge_id: 'relay',
       approve_contract_id: sample.tx.to,
       to_token_raw_amount_hex_str: `0x${BigInt(sample.toTokenRawAmount).toString(16)}`,
-      order_data: sample.order_data,
-      tx: sample.tx,
+      tx: { ...sample.tx, order_data: sample.order_data },
     };
     const result = validateDepositBridgeQuote(quote, {
       userAddress: user,
@@ -155,8 +154,7 @@ describe('validateDepositBridgeQuote — positive cases (Perps & Gas Account)', 
       bridge_id: 'relay',
       approve_contract_id: tx.to,
       to_token_raw_amount: Number(sample.toTokenRawAmount),
-      order_data: sample.order_data,
-      tx,
+      tx: { ...tx, order_data: sample.order_data },
     };
     const result = validateDepositBridgeQuote(quote, {
       userAddress: user,
@@ -225,8 +223,7 @@ describe('validateDepositBridgeQuote — positive cases (Perps & Gas Account)', 
       bridge_id: 'relay',
       approve_contract_id: '',
       to_token_raw_amount_hex_str: `0x${BigInt(sample.toTokenRawAmount).toString(16)}`,
-      order_data: sample.order_data,
-      tx: sample.tx,
+      tx: { ...sample.tx, order_data: sample.order_data },
     };
     const result = validateDepositBridgeQuote(quote, {
       userAddress: user,
@@ -267,7 +264,7 @@ describe('validateDepositBridgeQuote — positive cases (Perps & Gas Account)', 
     expect(result).toMatchObject({ pass: true, routerPass: true, fromPass: true, toPass: true, receiverPass: true, errors: [] });
   });
 
-  test('supports gradual Relay rollout via allowMissingRelayOrder while still checking orderData when present', () => {
+  test('strictly rejects Relay quote when order_data is missing', () => {
     const sample = relayHyperCoreFixtures.perpsErc20;
     const quoteWithoutOrder = {
       bridge_id: 'relay',
@@ -283,23 +280,8 @@ describe('validateDepositBridgeQuote — positive cases (Perps & Gas Account)', 
       toChainId: 'hyperliquid',
       toTokenId: hyperCoreUsdc,
     };
-    // Strict default rejects missing order_data
     expect(() => validateDepositBridgeQuote(quoteWithoutOrder, baseParams))
       .toThrow(InvalidBridgeCalldataError);
-
-    // Rollout option allows missing order_data while still verifying router/spender/source
-    const relaxed = validateDepositBridgeQuote(quoteWithoutOrder, {
-      ...baseParams,
-      allowMissingRelayOrder: true,
-    });
-    expect(relaxed).toMatchObject({ pass: true, routerPass: true, fromPass: true, errors: [] });
-
-    // Even with allowMissingRelayOrder: true, a tampered order_data is still rejected
-    const badOrder = { ...sample.order_data, salt: '1' };
-    expect(() => validateDepositBridgeQuote({ ...quoteWithoutOrder, order_data: badOrder }, {
-      ...baseParams,
-      allowMissingRelayOrder: true,
-    })).toThrow(InvalidBridgeCalldataError);
   });
 });
 
@@ -344,7 +326,7 @@ describe('validateDepositBridgeQuote — negative attack cases', () => {
   test('rejects unsupported aggregators and unsupported source chains', () => {
     for (const badAgg of ['lifi', 'socket', 'unknown', '']) {
       expectRejected(
-        (onError) => validateDepositBridgeQuote({ ...acrossQuote(), bridge_id: badAgg }, { ...acrossParams(), aggregatorId: badAgg, onError }),
+        (onError) => validateDepositBridgeQuote({ ...acrossQuote(), bridge_id: badAgg }, { ...acrossParams(), onError }),
         BridgeError,
         BRIDGE_ERRORS.UNSUPPORTED_BRIDGE_AGGREGATOR.error_code,
       );
@@ -461,8 +443,7 @@ describe('validateDepositBridgeQuote — negative attack cases', () => {
           bridge_id: 'relay',
           approve_contract_id: sample.tx.to,
           to_token_raw_amount_hex_str: `0x${BigInt(sample.toTokenRawAmount).toString(16)}`,
-          order_data: { ...sample.order_data, salt: '1' },
-          tx: sample.tx,
+          tx: { ...sample.tx, order_data: { ...sample.order_data, salt: '1' } },
         },
         { ...baseRelayParams, onError },
       ),
@@ -481,8 +462,7 @@ describe('validateDepositBridgeQuote — negative attack cases', () => {
           bridge_id: 'relay',
           approve_contract_id: sample.tx.to,
           to_token_raw_amount_hex_str: `0x${BigInt(sample.toTokenRawAmount).toString(16)}`,
-          order_data: tamperedReceiverOrder,
-          tx: { ...sample.tx, data: sample.tx.data.replace(oldHash, newReceiverHash) },
+          tx: { ...sample.tx, data: sample.tx.data.replace(oldHash, newReceiverHash), order_data: tamperedReceiverOrder },
         },
         { ...baseRelayParams, onError },
       ),
@@ -500,8 +480,7 @@ describe('validateDepositBridgeQuote — negative attack cases', () => {
           bridge_id: 'relay',
           approve_contract_id: sample.tx.to,
           to_token_raw_amount_hex_str: `0x${BigInt(sample.toTokenRawAmount).toString(16)}`,
-          order_data: tamperedRefundOrder,
-          tx: { ...sample.tx, data: sample.tx.data.replace(oldHash, newRefundHash) },
+          tx: { ...sample.tx, data: sample.tx.data.replace(oldHash, newRefundHash), order_data: tamperedRefundOrder },
         },
         { ...baseRelayParams, onError },
       ),
