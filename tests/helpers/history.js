@@ -44,7 +44,7 @@ export const replayProviderHistory = async (item, raw = providerHistoryResponse(
     fromTokenRawAmount: item.expected.sourceAmount, toChainId: item.toChainKey,
     toTokenId: item.expected.outputToken,
     toTokenRawAmount: item.expected.expectedOutputAmount ?? item.expected.minOutputAmount,
-    slippage: '0.01',
+    slippage: '0',
     ...(relayRequest ? { orderData: relayRequest.orderData } : {}),
   });
   assert.equal(validateBridgeCalldata(item.aggregatorId, item.chainKey, item.tx).ok, true, 'invalid local source calldata');

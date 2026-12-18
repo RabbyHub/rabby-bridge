@@ -61,17 +61,6 @@ const requireSlippage = (slippage?: string) => {
   return slippage;
 };
 
-const readBuildAttachment = (
-  value: unknown,
-): { tx?: BridgeTx; orderData?: unknown } => {
-  if (!value || typeof value !== 'object') return {};
-  const record = value as BridgeTx & { order_data?: unknown };
-  return {
-    tx: record as BridgeTx,
-    orderData: record.order_data,
-  };
-};
-
 const stringifyQuoteKey = (quoteKey?: string | Record<string, unknown>) => {
   if (typeof quoteKey === 'string') {
     return quoteKey;
@@ -208,26 +197,23 @@ export const buildTx = async (
           { requestKind: 'backend_build' },
         );
       });
-    const attached = readBuildAttachment(built);
-    const tx = attached.tx;
-
-    if (!tx) {
+    if (!built || typeof built !== 'object') {
       throw new BridgeError(BRIDGE_ERRORS.MISSING_BUILD_API);
     }
     checkBridgeTx(
       aggregatorId,
       params.fromChainId,
       params.bridgeId,
-      tx,
+      built,
       {
         ...expectation,
-        orderData: attached.orderData,
+        orderData: 'order_data' in built ? built.order_data : undefined,
       },
       params,
       'buildTx',
     );
 
-    return tx;
+    return built;
   } catch (error) {
     throw asBridgeError(error, BRIDGE_ERRORS.UNKNOWN, {
       aggregatorId,
