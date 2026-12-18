@@ -968,5 +968,219 @@ describe('refund beneficiaries are checked independently of the final receiver',
         }));
       expect(mismatch.errors.map((e) => e.error_code)).toContain('BRIDGE_TO_TOKEN_MISMATCH');
     });
+
+    describe('[LiFi] ReceiverAcrossV4 destination message parsing', () => {
+      const zero = '0x0000000000000000000000000000000000000000';
+      const receiverAcrossV4 = '0x33b255b5db44a78c34381f89f1a454bc0ef49871';
+      const baseExecutor = '0x4dac9d1769b9b304cb04741dcdeb2fc14abdf110';
+      const encodeAcrossV4Message = (swaps, finalReceiver = user) => {
+        const encoded = swaps.map((swap) => {
+          const dataBytes = bytes(swap.callData);
+          return word(swap.callTo) + word(swap.approveTo) + word(swap.sendingAssetId) +
+            word(swap.receivingAssetId) + word(swap.fromAmount) + word(224) +
+            word(swap.requiresDeposit ? 1 : 0) + dataBytes;
+        });
+        let offset = swaps.length * 32;
+        const offsets = encoded.map((item) => {
+          const current = offset;
+          offset += item.length / 2;
+          return word(current);
+        });
+        return word('0x' + '11'.repeat(32)) + word(96) + word(finalReceiver) +
+          word(swaps.length) + offsets.join('') + encoded.join('');
+      };
+
+      test.each([
+        [1, '0x5c57cf61e473ae865e733a3a23fbb7618b4621f6', '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2'],
+        [10, '0x6a300c0974212d8074f7ff20c6859623d8b7bce6', '0x4200000000000000000000000000000000000006'],
+        [56, '0x5215e9fd223bc909083fbdb2860213873046e45d', '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c'],
+        [137, '0x5215e9fd223bc909083fbdb2860213873046e45d', '0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270'],
+        [8453, '0x5215e9fd223bc909083fbdb2860213873046e45d', '0x4200000000000000000000000000000000000006'],
+        [42161, '0x5215e9fd223bc909083fbdb2860213873046e45d', '0x82af49447d8a07e3bd95bd0d56f35241523fbab1'],
+      ])('resolves verified TokenWrapper.withdraw() unwrap on chain %s and rejects tampering', (destChainId, wrapper, wrapped) => {
+        const messageHex = encodeAcrossV4Message([{
+          callTo: wrapper,
+          approveTo: wrapper,
+          sendingAssetId: wrapped,
+          receivingAssetId: zero,
+          fromAmount: 9800000n,
+          callData: '0x3ccfd60b',
+          requiresDeposit: true,
+        }]);
+        const tx = buildV4Tx('standard', {
+          destinationChainId: destChainId,
+          receivingAssetId: wrapped,
+          receiverAddress: receiverAcrossV4,
+          outputAmount: 9900000n,
+          hasDestinationCall: true,
+          messageHex,
+        });
+        const parsed = decodeBridgeCalldata('lifi', tx);
+        expect(parsed).toMatchObject({
+          destinationChainId: BigInt(destChainId),
+          receiver: user,
+          bridgeReceiver: receiverAcrossV4,
+          bridgeOutputToken: wrapped,
+          bridgeOutputAmount: 9900000n,
+          unresolvedFields: ['outputToken', 'minOutputAmount'],
+        });
+        expect(parsed.outputToken).toBeUndefined();
+        expect(parsed.minOutputAmount).toBeUndefined();
+        expect(parsed.diagnostics).toMatchObject({
+          hasDestinationCall: true,
+          destinationCallCount: 1,
+          destinationSelectors: ['0x3ccfd60b'],
+        });
+
+        // Wrong-chain TokenWrapper, trailing calldata bytes, non-native receivingAssetId, or unreviewed chain must reject.
+        const badCases = [
+          encodeAcrossV4Message([{
+            callTo: other, approveTo: other, sendingAssetId: wrapped, receivingAssetId: zero,
+            fromAmount: 9800000n, callData: '0x3ccfd60b', requiresDeposit: true,
+          }]),
+          encodeAcrossV4Message([{
+            callTo: wrapper, approveTo: wrapper, sendingAssetId: wrapped, receivingAssetId: zero,
+            fromAmount: 9800000n, callData: '0x3ccfd60b00', requiresDeposit: true,
+          }]),
+          encodeAcrossV4Message([{
+            callTo: wrapper, approveTo: wrapper, sendingAssetId: wrapped, receivingAssetId: wrapped,
+            fromAmount: 9800000n, callData: '0x3ccfd60b', requiresDeposit: true,
+          }]),
+          encodeAcrossV4Message([{
+            callTo: wrapper, approveTo: wrapper, sendingAssetId: wrapped, receivingAssetId: zero,
+            fromAmount: 9800000n, callData: '0x3ccfd60b', requiresDeposit: true,
+          }], zero),
+        ];
+        for (const badMsg of badCases) {
+          const badTx = buildV4Tx('standard', {
+            destinationChainId: destChainId,
+            receivingAssetId: wrapped,
+            receiverAddress: receiverAcrossV4,
+            outputAmount: 9900000n,
+            hasDestinationCall: true,
+            messageHex: badMsg,
+          });
+          expect(decodeBridgeCalldata('lifi', badTx).receiver).toBeUndefined();
+        }
+      });
+
+      test('resolves ReceiverAcrossV4 direct ERC20 transfer and 0x Settler swaps on Base', () => {
+        const transferMsg = encodeAcrossV4Message([{
+          callTo: output,
+          approveTo: baseExecutor,
+          sendingAssetId: output,
+          receivingAssetId: output,
+          fromAmount: 9900000n,
+          callData: '0xa9059cbb' + word(user) + word(9900000n),
+          requiresDeposit: true,
+        }]);
+        const transferTx = buildV4Tx('standard', {
+          destinationChainId: 8453,
+          receivingAssetId: output,
+          receiverAddress: receiverAcrossV4,
+          outputAmount: 9900000n,
+          hasDestinationCall: true,
+          messageHex: transferMsg,
+        });
+        expect(decodeBridgeCalldata('lifi', transferTx)).toMatchObject({
+          receiver: user,
+          outputToken: output,
+          minOutputAmount: 9900000n,
+        });
+        expect(validateBridgeTx('lifi', 'eth', 'across', transferTx, intent)).toMatchObject({
+          pass: true, toPass: true, receiverPass: true, errors: [],
+        });
+
+        // Build a reviewed Base Settler inner call targeting Base EXECUTOR (0x4dac9d17...)
+        const baseSettler = '0x7d6839415693801e94cdc4a7d732c9a3fdbbd1d7';
+        const allowanceHolder = '0x0000000000001ff3684f28c67538d4d072c22734';
+        const fundingAction = '0xc1fb425e' + word(baseSettler) + word(output) + word(9900000n) +
+          word(1n) + word(1794501000n) + word(192) + word(0);
+        const executeCalldata = '0x1fff991f' + word(baseExecutor) + word(baseWeth) + word(9500000n) +
+          word(160) + word('0x' + 'ab'.repeat(32)) + word(1) + word(32) + bytes(fundingAction);
+        const settlerCalldata = '0x2213bc0b' + word(baseSettler) + word(output) + word(9900000n) +
+          word(baseSettler) + word(160) + bytes(executeCalldata);
+        const settlerMsg = encodeAcrossV4Message([{
+          callTo: allowanceHolder,
+          approveTo: allowanceHolder,
+          sendingAssetId: output,
+          receivingAssetId: baseWeth,
+          fromAmount: 9900000n,
+          callData: settlerCalldata,
+          requiresDeposit: true,
+        }]);
+        const settlerTx = buildV4Tx('standard', {
+          destinationChainId: 8453,
+          receivingAssetId: output,
+          receiverAddress: receiverAcrossV4,
+          outputAmount: 9900000n,
+          hasDestinationCall: true,
+          messageHex: settlerMsg,
+        });
+        const settlerParsed = decodeBridgeCalldata('lifi', settlerTx);
+        expect(settlerParsed).toMatchObject({
+          receiver: user,
+          bridgeOutputToken: output,
+          bridgeOutputAmount: 9900000n,
+          unresolvedFields: ['outputToken', 'minOutputAmount'],
+        });
+        expect(settlerParsed.outputToken).toBeUndefined();
+        expect(settlerParsed.minOutputAmount).toBeUndefined();
+        const settlerChecked = validateBridgeTx('lifi', 'eth', 'across', settlerTx, {
+          ...intent,
+          toTokenId: baseWeth,
+          toTokenRawAmount: '9500000',
+        });
+        expect(settlerChecked).toMatchObject({
+          pass: true,
+          routerPass: true,
+          fromPass: true,
+          toPass: false,
+          receiverPass: true,
+          errors: [],
+        });
+        expect(settlerChecked.unverifiedFields).toEqual(expect.arrayContaining(['outputToken', 'minOutputAmount']));
+
+        // Tampering final receiver on Settler route must still fail with BRIDGE_RECEIVER_MISMATCH
+        expect(expectCalldataError(() => validateBridgeTx('lifi', 'eth', 'across', settlerTx, {
+          ...intent,
+          receiverAddress: other,
+          toTokenId: baseWeth,
+          toTokenRawAmount: '9500000',
+        })).errors.map((e) => e.error_code)).toContain('BRIDGE_RECEIVER_MISMATCH');
+
+        // Tampering Settler recipient away from Base EXECUTOR must reject
+        const tamperedSettlerTx = {
+          ...settlerTx,
+          data: settlerTx.data.replace(baseExecutor.slice(2), other.slice(2)),
+        };
+        expect(decodeBridgeCalldata('lifi', tamperedSettlerTx).receiver).toBeUndefined();
+
+        // Unreviewed chain (43114) or unreviewed inner router selector (0xe21fd0e9) keeps receiver undefined with diagnostics
+        const kyberMsg = encodeAcrossV4Message([{
+          callTo: '0x6131b5fae19ea4f9d964eac0408e4408b66337b5',
+          approveTo: '0x6131b5fae19ea4f9d964eac0408e4408b66337b5',
+          sendingAssetId: output,
+          receivingAssetId: baseWeth,
+          fromAmount: 9900000n,
+          callData: '0xe21fd0e9' + word(0),
+          requiresDeposit: true,
+        }]);
+        const kyberTx = buildV4Tx('standard', {
+          destinationChainId: 8453,
+          receivingAssetId: output,
+          receiverAddress: receiverAcrossV4,
+          outputAmount: 9900000n,
+          hasDestinationCall: true,
+          messageHex: kyberMsg,
+        });
+        const kyberParsed = decodeBridgeCalldata('lifi', kyberTx);
+        expect(kyberParsed.receiver).toBeUndefined();
+        expect(kyberParsed.diagnostics).toMatchObject({
+          destinationCallCount: 1,
+          destinationSelectors: ['0xe21fd0e9'],
+        });
+      });
+    });
   });
 });
