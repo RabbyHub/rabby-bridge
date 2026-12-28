@@ -13,11 +13,9 @@ export {
   isSupportedBridgeChain,
 } from './list.js';
 export {
-  CALLDATA_AGGREGATORS,
   InvalidBridgeCalldataError,
   decodeBridgeCalldata,
   decodeBridgeCalldataResult,
-  hasBridgeCalldata,
   validateBridgeCalldata,
 } from './calldata/index.js';
 export type {
@@ -31,11 +29,9 @@ export type {
 } from './calldata/index.js';
 export {
   InvalidBridgeContractError,
-  buildBridgeQuoteTx,
   buildTx,
   getQuote,
   getQuoteList,
-  getQuoteListWithTx,
   validateBridgeQuote,
   validateBridgeTx,
   validateDepositBridgeQuote,
@@ -43,7 +39,6 @@ export {
 export type {
   BridgeApi,
   BridgeBuildTxParams,
-  BridgeQuote,
   BridgeQuoteListItem,
   BridgeQuoteListParams,
   BridgeValidationOptions,
@@ -53,5 +48,5 @@ export type {
   DepositBridgeQuote,
   DepositBridgeValidationParams,
 } from './quote.js';
-export { BRIDGE_ERRORS, BridgeError, InvalidBridgeProviderError, toBridgeErrorReport } from './errors/index.js';
+export { BRIDGE_ERRORS, BridgeError, toBridgeErrorReport } from './errors/index.js';
 export type { BridgeErrorCode, BridgeErrorStage, BridgeErrorDefinition, BridgeErrorContext, BridgeErrorDetail, BridgeErrorReport, BridgeErrorReporter } from './errors/index.js';

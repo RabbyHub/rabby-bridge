@@ -2,7 +2,6 @@ import { BRIDGE_ERRORS, BridgeError, asBridgeError, bridgeFailure } from '../err
 import type { BridgeErrorDetail } from '../errors/index.js';
 import type { BridgeAggregatorId } from '../consts.js';
 import { decodeAcross, validateAcross } from './across/index.js';
-import { readSelector } from './hex.js';
 import { decodeLifi, validateLifi } from './lifi/index.js';
 import { decodeMayan, validateMayan } from './mayan/index.js';
 import { decodeRelay, validateRelay } from './relay/index.js';
@@ -40,8 +39,6 @@ const VALIDATORS: Partial<
   socket: validateSocket,
 };
 
-export const CALLDATA_AGGREGATORS = Object.keys(VALIDATORS) as BridgeAggregatorId[];
-
 export class InvalidBridgeCalldataError extends BridgeError {
   constructor(
     public readonly aggregatorId: string,
@@ -55,10 +52,6 @@ export class InvalidBridgeCalldataError extends BridgeError {
     this.name = 'InvalidBridgeCalldataError';
   }
 }
-
-export const hasBridgeCalldata = (tx: BridgeCalldataTx): boolean => {
-  return readSelector(txCalldata(tx)) !== null;
-};
 
 /** Detailed decoding for callers that need failures instead of a nullable result. */
 export const decodeBridgeCalldataResult = (aggregatorId: string, tx: BridgeCalldataTx): DecodeHit => {

@@ -1,4 +1,4 @@
-import { BRIDGE_ERRORS, BridgeError } from '../../errors/index.js';
+import { BRIDGE_ERRORS } from '../../errors/index.js';
 import type { BridgeErrorDefinition } from '../../errors/index.js';
 import { _TypedDataEncoder } from '@ethersproject/hash';
 import { getBridgeRouter } from '../../list.js';
@@ -67,17 +67,17 @@ const isHyperCoreChain = (protocolId: string): boolean =>
 
 export const relayOrder = (raw: unknown) => {
   const o = object(raw);
-  if (o.version !== 'v1') throw new BridgeError(BRIDGE_ERRORS.UNSUPPORTED_RELAY_ORDER_VERSION);
+  if (o.version !== 'v1') throw new Error('unsupported Relay order version');
   const evm = (id: unknown) => {
     const protocolId = text(id);
-    if (!Object.prototype.hasOwnProperty.call(RELAY_EVM_CHAIN_IDS, protocolId)) throw new BridgeError(BRIDGE_ERRORS.UNSUPPORTED_RELAY_VM);
+    if (!Object.prototype.hasOwnProperty.call(RELAY_EVM_CHAIN_IDS, protocolId)) throw new Error('unsupported Relay VM');
     return protocolId;
   };
   const output = object(o.output);
   const outputChainId = (() => {
     const protocolId = text(output.chainId);
     if (!Object.prototype.hasOwnProperty.call(RELAY_EVM_CHAIN_IDS, protocolId) && !isHyperCoreChain(protocolId)) {
-      throw new BridgeError(BRIDGE_ERRORS.UNSUPPORTED_RELAY_VM);
+      throw new Error('unsupported Relay VM');
     }
     return protocolId;
   })();
@@ -85,12 +85,12 @@ export const relayOrder = (raw: unknown) => {
     const protocolId = text(id);
     if (Object.prototype.hasOwnProperty.call(RELAY_EVM_CHAIN_IDS, protocolId)) return protocolId;
     if (isHyperCoreChain(protocolId) && protocolId === outputChainId) return protocolId;
-    throw new BridgeError(BRIDGE_ERRORS.UNSUPPORTED_RELAY_VM);
+    throw new Error('unsupported Relay VM');
   };
   const currencyForChain = (chainId: string, value: unknown) => {
     if (isHyperCoreChain(chainId)) {
       const currency = bytes(value, 16);
-      if (!RELAY_HYPERCORE_USDC_CURRENCIES.has(currency)) throw new BridgeError(BRIDGE_ERRORS.INVALID_ADDRESS);
+      if (!RELAY_HYPERCORE_USDC_CURRENCIES.has(currency)) throw new Error('invalid address');
       return currency;
     }
     return address(value);

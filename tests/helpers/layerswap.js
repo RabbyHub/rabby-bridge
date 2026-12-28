@@ -9,18 +9,18 @@ import { address, bytes, chain, object, text, tokenAddress, transaction, uint, Z
 /** The API uses decimal quantities, sometimes in scientific notation. No float multiplication. */
 const decimalAmount = (value, decimals) => {
   if (typeof value === 'number' && (!Number.isFinite(value) || value < 0 ||
-      (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new BridgeError(BRIDGE_ERRORS.UNSAFE_LAYERSWAP_AMOUNT);
-  if (typeof value !== 'string' && typeof value !== 'number') throw new BridgeError(BRIDGE_ERRORS.MISSING_LAYERSWAP_AMOUNT);
+      (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new Error('unsafe LayerSwap amount');
+  if (typeof value !== 'string' && typeof value !== 'number') throw new Error('missing LayerSwap amount');
   const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(value));
-  if (!match) throw new BridgeError(BRIDGE_ERRORS.INVALID_LAYERSWAP_AMOUNT);
+  if (!match) throw new Error('invalid LayerSwap amount');
   const fraction = match[2] ?? '';
   const exponent = Number(match[3] ?? 0);
-  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 255) throw new BridgeError(BRIDGE_ERRORS.INVALID_AMOUNT_EXPONENT);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 255) throw new Error('invalid amount exponent');
   const scale = decimals + exponent - fraction.length;
   const digits = BigInt(match[1] + fraction);
   if (scale >= 0) return uint(digits * 10n ** BigInt(scale));
   const divisor = 10n ** BigInt(-scale);
-  if (digits % divisor !== 0n) throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_AMOUNT_EXCEEDS_TOKEN_PRECISION);
+  if (digits % divisor !== 0n) throw new Error('LayerSwap amount exceeds token precision');
   return uint(digits / divisor);
 };
 
@@ -32,12 +32,12 @@ const token = (raw, chainId) => {
 };
 
 const readLayerSwapDeposit = (tx, params) => {
-  if (params.bridgeId !== 'layerswap') throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_BRIDGE_ID_MISMATCH);
+  if (params.bridgeId !== 'layerswap') throw new Error('LayerSwap bridge id mismatch');
   const sourceTx = transaction(tx, params);
   const decodedResult = decodeBridgeCalldataResult('lifi', sourceTx);
   if (!decodedResult.ok) throw new BridgeError(BRIDGE_ERRORS.INVALID_CALLDATA, {}, decodedResult.errors);
   const parsed = decodedResult.parsed;
-  if (!parsed || !parsed.method.endsWith('ViaLayerSwap') || !parsed.orderId || !parsed.receiver) throw new BridgeError(BRIDGE_ERRORS.UNSUPPORTED_LAYERSWAP_TRANSACTION);
+  if (!parsed || !parsed.method.endsWith('ViaLayerSwap') || !parsed.orderId || !parsed.receiver) throw new Error('unsupported LayerSwap transaction');
   const args = decodeCall([bridgeDataParam,
     ...(parsed.method.startsWith('swapAnd') ? [swapDataArrayParam] : []), layerSwapDataParam], sourceTx.data);
   const layerData = asRecord(args.layerSwapData);
@@ -56,12 +56,12 @@ const readLayerSwapOrder = (
 ) => {
   const row = object(raw), swap = object(row.swap), quote = object(row.quote);
   const { parsed, tx } = deposit;
-  if (layerSwapSequence(row) !== uint(parsed.orderId)) throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_REQUEST_ID_MISMATCH);
-  if (typeof swap.id !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(swap.id)) throw new BridgeError(BRIDGE_ERRORS.INVALID_LAYERSWAP_SWAP_ID);
+  if (layerSwapSequence(row) !== uint(parsed.orderId)) throw new Error('LayerSwap request id mismatch');
+  if (typeof swap.id !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(swap.id)) throw new Error('invalid LayerSwap swap id');
   const assertNetworks = (data) => {
     if (object(data.source_network).type !== 'evm' || object(data.destination_network).type !== 'evm' ||
         uint(object(data.source_network).chain_id) !== chain(params.fromChainId) ||
-        uint(object(data.destination_network).chain_id) !== chain(params.toChainId)) throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_CHAIN_MISMATCH);
+        uint(object(data.destination_network).chain_id) !== chain(params.toChainId)) throw new Error('LayerSwap chain mismatch');
   };
   assertNetworks(swap);
   assertNetworks(quote);
@@ -69,15 +69,15 @@ const readLayerSwapOrder = (
   const quotedSource = token(quote.source_token, params.fromChainId), quotedDestination = token(quote.destination_token, params.toChainId);
   if (source.address !== quotedSource.address || source.decimals !== quotedSource.decimals ||
       destination.address !== quotedDestination.address || destination.decimals !== quotedDestination.decimals ||
-      destination.precision !== quotedDestination.precision || destination.precision > destination.decimals) throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_QUOTE_TOKEN_MISMATCH);
+      destination.precision !== quotedDestination.precision || destination.precision > destination.decimals) throw new Error('LayerSwap quote token mismatch');
   if (source.address !== tokenAddress(parsed.bridgeToken ?? parsed.sourceToken ?? '', params.fromChainId) ||
       decimalAmount(swap.requested_amount, source.decimals) !== parsed.bridgeAmount ||
-      decimalAmount(quote.requested_amount, source.decimals) !== parsed.bridgeAmount) throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_BRIDGE_INPUT_MISMATCH);
+      decimalAmount(quote.requested_amount, source.decimals) !== parsed.bridgeAmount) throw new Error('LayerSwap bridge input mismatch');
   const receiver = address(swap.destination_address);
-  if (receiver !== parsed.receiver || receiver !== address(params.userAddress)) throw new BridgeError(BRIDGE_ERRORS.LAYERSWAP_RECEIVER_MISMATCH);
+  if (receiver !== parsed.receiver || receiver !== address(params.userAddress)) throw new Error('LayerSwap receiver mismatch');
   const expectedAmount = decimalAmount(quote.receive_amount, destination.decimals);
   const minOutputAmount = decimalAmount(quote.min_receive_amount, destination.decimals);
-  if (expectedAmount <= 0n || minOutputAmount <= 0n || minOutputAmount > expectedAmount) throw new BridgeError(BRIDGE_ERRORS.INVALID_LAYERSWAP_OUTPUT_AMOUNT);
+  if (expectedAmount <= 0n || minOutputAmount <= 0n || minOutputAmount > expectedAmount) throw new Error('invalid LayerSwap output amount');
   return { tx, parsed: { ...parsed, outputToken: destination.address, minOutputAmount, receiver, unresolvedFields: [] },
     expectedAmount,
     orderId: bytes(parsed.orderId, 32), requestId: bytes(parsed.orderId, 32), approveAddress: '',

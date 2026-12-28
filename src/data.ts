@@ -6,7 +6,6 @@ export const SUPPORTED_AGGREGATORS = [
   'socket',
   'relay',
   'stargate',
-  'near_intents',
   'mayan',
   'across',
 ] as const;
@@ -44,22 +43,6 @@ const SOCKET_V3_CONTRACTS = {
   [CHAINS_ENUM.HOOD]: SOCKET_V3_ALLOWANCE_HOLDER,
   [CHAINS_ENUM.ARC]: SOCKET_V3_ALLOWANCE_HOLDER,
 } as const satisfies Partial<Record<KnownChainEnum, string>>;
-
-export const BRIDGE_SUPPORT_CHAINS_DATA = {
-  near_intents: [
-    CHAINS_ENUM.ETH,
-    CHAINS_ENUM.ARBITRUM,
-    CHAINS_ENUM.BASE,
-    CHAINS_ENUM.BSC,
-    CHAINS_ENUM.POLYGON,
-    CHAINS_ENUM.OP,
-    CHAINS_ENUM.AVAX,
-    CHAINS_ENUM.GNOSIS,
-    CHAINS_ENUM.SCRL,
-    CHAINS_ENUM.BERA,
-    CHAINS_ENUM.XLAYER,
-  ],
-} as const satisfies Partial<Record<string, readonly KnownChainEnum[]>>;
 
 export const BRIDGE_SPENDER_WHITELIST_DATA = {
   lifi: {
@@ -217,7 +200,6 @@ export const BRIDGE_SPENDER_WHITELIST_DATA = {
     [CHAINS_ENUM.STABLE]: '0x60fccb9b58d5e806ca5cb8bfce721c2274609de4',
     [CHAINS_ENUM.TEMPO]: '0x3c18440268a78d651a3847653692fc82c31731c9',
   },
-  near_intents: {},
   mayan: {
     [CHAINS_ENUM.ETH]: '0x337685fdab40d39bd02028545a4ffa7d287cc3e2',
     [CHAINS_ENUM.OP]: '0x337685fdab40d39bd02028545a4ffa7d287cc3e2',
@@ -450,7 +432,6 @@ export const BRIDGE_ROUTER_WHITELIST_DATA = {
     [CHAINS_ENUM.STABLE]: '0x8e60b7b64b63cd56b18ebcecadcb79b04919286e',
     [CHAINS_ENUM.TEMPO]: '0x4683ce822272cd66cea73f5f1f9f5cbcaef4f066',
   },
-  near_intents: {},
   mayan: {
     [CHAINS_ENUM.ETH]: '0x337685fdab40d39bd02028545a4ffa7d287cc3e2',
     [CHAINS_ENUM.OP]: '0x337685fdab40d39bd02028545a4ffa7d287cc3e2',

@@ -6,7 +6,7 @@ export { address, array, bytes, object, text, uint };
 
 export const chain = (value) => {
   const id = evmChainId(value);
-  if (id === undefined || id > BigInt(Number.MAX_SAFE_INTEGER)) throw new BridgeError(BRIDGE_ERRORS.UNSUPPORTED_CHAIN);
+  if (id === undefined || id > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('unsupported chain');
   return id;
 };
 
@@ -19,9 +19,9 @@ export const tokenAddress = (value, chainId) => {
 };
 
 export const slippageBps = (value) => {
-  if (!value || !/^(0|0?\.[0-9]{1,4})$/.test(value)) throw new BridgeError(BRIDGE_ERRORS.INVALID_SLIPPAGE_PRECISION);
+  if (!value || !/^(0|0?\.[0-9]{1,4})$/.test(value)) throw new Error('slippage must be a fraction with at most four decimals');
   const n = Number(value) * 10000;
-  if (!Number.isFinite(n) || n < 0 || n >= 10000) throw new BridgeError(BRIDGE_ERRORS.INVALID_SLIPPAGE);
+  if (!Number.isFinite(n) || n < 0 || n >= 10000) throw new Error('invalid slippage');
   return Math.round(n);
 };
 
@@ -36,7 +36,7 @@ export const assertIntent = (
   if (tokenAddress(parsed.outputToken ?? '', params.toChainId) !== tokenAddress(params.toTokenId, params.toChainId)) errors.push(BRIDGE_ERRORS.TO_TOKEN_MISMATCH);
   if (parsed.receiver !== address(params.userAddress)) errors.push(BRIDGE_ERRORS.RECEIVER_MISMATCH);
   // LayerSwap floors the minimum to its provider-declared token precision.
-  if (minimumQuantum < 1n) throw new BridgeError(BRIDGE_ERRORS.INVALID_MINIMUM_PRECISION);
+  if (minimumQuantum < 1n) throw new Error('invalid minimum precision');
   const minimum = expectedAmount * BigInt(10000 - slippageBps(params.slippage)) / 10000n / minimumQuantum * minimumQuantum;
   if (expectedAmount <= 0n || minimum <= 0n || parsed.minOutputAmount === undefined || parsed.minOutputAmount < minimum) errors.push(BRIDGE_ERRORS.MIN_RECEIVE_MISMATCH);
   if (errors.length) throw new BridgeError(errors[0], { ...parsed.diagnostics, method: parsed.method }, errors);
