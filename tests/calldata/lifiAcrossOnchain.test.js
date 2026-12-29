@@ -24,8 +24,8 @@ describe('[LiFi] real on-chain AcrossV4 fixtures', () => {
   });
 
   describe('real on-chain AcrossFacetV4 txs', () => {
-    const positives = fixtures.acrossV4.filter((item) => !item.expectReject);
-    const destCallCase = fixtures.acrossV4.find((item) => item.expectReject);
+    const positives = fixtures.acrossV4.filter((item) => item.name !== 'destCallSwap');
+    const destCallCase = fixtures.acrossV4.find((item) => item.name === 'destCallSwap');
 
     test.each(positives)('$name ($txHash) decodes and passes validateBridgeTx', (item) => {
       const parsed = decodeBridgeCalldata('lifi', item.tx);
@@ -78,15 +78,58 @@ describe('[LiFi] real on-chain AcrossV4 fixtures', () => {
       expect(badMinReceive.errors.map((e) => e.error_code)).toContain('BRIDGE_MIN_RECEIVE_MISMATCH');
     });
 
-    test('real destCallSwap tx rejects unreviewed destination call', () => {
+    test('real destCallSwap tx resolves ReceiverAcrossV4 TokenWrapper receiver without claiming guaranteed native payout', () => {
       const parsed = decodeBridgeCalldata('lifi', destCallCase.tx);
       expect(parsed.hasDestinationCall).toBe(true);
-      expect(parsed.receiver).toBeUndefined();
+      expect(parsed.receiver).toBe(destCallCase.user);
+      expect(parsed.outputToken).toBeUndefined();
+      expect(parsed.minOutputAmount).toBeUndefined();
+      expect(parsed.unresolvedFields).toEqual(['outputToken', 'minOutputAmount']);
+      expect(parsed.bridgeOutputToken).toBe('0x4200000000000000000000000000000000000006');
+      expect(parsed.bridgeOutputAmount).toBeGreaterThan(0n);
+      expect(parsed.diagnostics).toMatchObject({
+        hasDestinationCall: true,
+        destinationCallCount: 1,
+        destinationSelectors: ['0x3ccfd60b'],
+      });
 
-      const err = expectCalldataError(() =>
-        validateBridgeTx('lifi', destCallCase.fromChain, destCallCase.bridgeId, destCallCase.tx, expectationFor(destCallCase))
+      const ok = validateBridgeTx('lifi', destCallCase.fromChain, destCallCase.bridgeId, destCallCase.tx, expectationFor(destCallCase));
+      expect(ok).toMatchObject({
+        pass: true,
+        routerPass: true,
+        fromPass: true,
+        toPass: false,
+        receiverPass: true,
+        errors: [],
+      });
+      expect(ok.unverifiedFields).toEqual(expect.arrayContaining(['outputToken', 'minOutputAmount']));
+
+      const wrongReceiver = expectCalldataError(() =>
+        validateBridgeTx('lifi', destCallCase.fromChain, destCallCase.bridgeId, destCallCase.tx, expectationFor(destCallCase, {
+          receiverAddress: other,
+        }))
       );
-      expect(err.errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
+      expect(wrongReceiver.errors.map((e) => e.error_code)).toContain('BRIDGE_RECEIVER_MISMATCH');
+
+      const wrongWrapper = {
+        ...destCallCase.tx,
+        data: destCallCase.tx.data.replaceAll('5215e9fd223bc909083fbdb2860213873046e45d', other.slice(2)),
+      };
+      expect(decodeBridgeCalldata('lifi', wrongWrapper).receiver).toBeUndefined();
+      expect(expectCalldataError(() =>
+        validateBridgeTx('lifi', destCallCase.fromChain, destCallCase.bridgeId, wrongWrapper, expectationFor(destCallCase))
+      ).errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
+
+      const wrongInnerCall = {
+        ...destCallCase.tx,
+        data: destCallCase.tx.data.replace('3ccfd60b', 'deadbeef'),
+      };
+      const badCallParsed = decodeBridgeCalldata('lifi', wrongInnerCall);
+      expect(badCallParsed.receiver).toBeUndefined();
+      expect(badCallParsed.diagnostics?.destinationSelectors).toEqual(['0xdeadbeef']);
+      expect(expectCalldataError(() =>
+        validateBridgeTx('lifi', destCallCase.fromChain, destCallCase.bridgeId, wrongInnerCall, expectationFor(destCallCase))
+      ).errors.map((e) => e.error_code)).toContain('BRIDGE_UNSUPPORTED_DESTINATION_CALL');
     });
 
     test('rejects unreviewed AcrossV4Swap selectors (0x6a90d66e, 0x9b054bc4) as unsupported methods', () => {

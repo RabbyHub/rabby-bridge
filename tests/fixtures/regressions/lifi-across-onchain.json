@@ -123,7 +123,7 @@
       "fromAmount": "1500000000000000000",
       "toTokenId": "0x0000000000000000000000000000000000000000",
       "toAmount": "1499576729043547644",
-      "expectReject": true,
+      "expectReject": false,
       "tx": {
         "from": "0x2d4845cfcbf88cd6d49f21beb73d16dac043bc68",
         "to": "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",

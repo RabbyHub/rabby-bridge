@@ -87,7 +87,7 @@ describe('reported bridge path regressions', () => {
       .toContain('BRIDGE_TO_CHAIN_MISMATCH');
   });
 
-  test('Eco rejects unreviewed non-HyperEVM intermediate CCTP chains', () => {
+  test('Eco supports reviewed multi-chain CCTP portals while rejecting unreviewed chains, mismatched USDC, and routeHash fund', () => {
     const hyperUsdc = '0xb88339cb7199b77e23db6e890353e22632ba630f';
     const baseUsdc = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
     const withIntermediateChain = (chainId, usdc) => {
@@ -97,8 +97,31 @@ describe('reported bridge path regressions', () => {
       return eco.tx.data.slice(0, ecoStart) + tail;
     };
 
-    rejectsReceiver(eco, withIntermediateChain(8453, baseUsdc));
+    for (const [chainId, usdc] of [
+      [1, '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'],
+      [10, '0x0b2c639c533813f4aa9d7837caf62653d097ff85'],
+      [137, '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359'],
+      [8453, baseUsdc],
+      [42161, '0xaf88d065e77c8cc2239327c5edb3a432268e5831'],
+    ]) {
+      const data = withIntermediateChain(chainId, usdc);
+      const parsed = decode(eco, data);
+      expect(parsed.destinationChainId).toBe(1n);
+      expect(parsed.receiver).toBe(eco.user);
+      expect(parsed.outputToken).toBe('0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48');
+      expect(parsed.minOutputAmount).toBe(2094745002n);
+      expect(check(eco, data).errors).toEqual([]);
+    }
+
+    // Mismatched USDC on a reviewed chain, unreviewed CCTP chain, and unknown chain must still reject.
+    rejectsReceiver(eco, withIntermediateChain(8453, hyperUsdc));
+    rejectsReceiver(eco, withIntermediateChain(43114, '0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e'));
     rejectsReceiver(eco, withIntermediateChain(999999, baseUsdc));
+
+    // Eco Portal.fund (0x9f24b4dd) passes a one-way routeHash without calldata receiver/token and must remain rejected.
+    const fundData = eco.tx.data.replace('df00f8fa', '9f24b4dd');
+    expect(decode(eco, fundData)?.receiver).toBeUndefined();
+    expectCalldataError(() => check(eco, fundData));
   });
 
   const uniswap = records[1];
