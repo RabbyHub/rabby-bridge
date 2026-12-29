@@ -287,11 +287,9 @@ describe('receiver check policy', () => {
     expect(onError.mock.calls[0][0].errors.map((error) => error.error_code)).toContain('BRIDGE_RECEIVER_MISMATCH');
   });
 
-  test.each(['flat', 'legacy'])('reads Relay order data from the %s build response', async (shape) => {
+  test('reads Relay order data from the flat build response', async () => {
     const onError = jest.fn();
-    const apiFor = (order) => shape === 'flat'
-      ? { buildBridgeTx: async () => ({ ...relay.tx, order_data: order }) }
-      : { getBridgeQuoteTxV2: async () => ({ tx: relay.tx, order_data: order }) };
+    const apiFor = (order) => ({ buildBridgeTx: async () => ({ ...relay.tx, order_data: order }) });
     await expect(buildTx('relay', { ...relayIntent, bridgeId: 'relay', onError }, apiFor(orderData))).resolves.toMatchObject(relay.tx);
     expect(onError).not.toHaveBeenCalled();
 

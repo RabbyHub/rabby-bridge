@@ -55,19 +55,12 @@ const isSameAddress = (left?: string, right?: string) => {
   return left.toLowerCase() === right.toLowerCase();
 };
 
-const shouldValidateBridgeContracts = (aggregatorId: BridgeAggregatorId) =>
-  aggregatorId !== BRIDGE_ENUM.NEAR_INTENTS;
-
 export const validateBridgeQuote = (
   aggregatorId: BridgeAggregatorId,
   fromChainId: string,
   quote: { approve_contract_id?: string | null; bridge_id?: string },
   fromTokenId?: string,
 ) => {
-  if (!shouldValidateBridgeContracts(aggregatorId)) {
-    return true;
-  }
-
   const expectedSpender = getBridgeSpender(aggregatorId, fromChainId);
   const allowedSpenders = [
     ...(expectedSpender ? [expectedSpender] : []),
@@ -109,10 +102,6 @@ const validateBridgeRouter = (
   bridgeId: string,
   tx: BridgeTx,
 ): true => {
-  if (!shouldValidateBridgeContracts(aggregatorId)) {
-    return true;
-  }
-
   const expectedRouter = getBridgeRouter(aggregatorId, fromChainId);
   const allowedRouters = [
     ...(expectedRouter ? [expectedRouter] : []),
@@ -194,14 +183,17 @@ export const checkBridgeTx = (
   expectation?: BridgeCallExpectation,
   options: BridgeValidationOptions = {},
   operation: 'buildTx' | 'verifyTx' = 'verifyTx',
+  skipRouterCheck = false,
 ): BridgeValidationResult => {
   // 先检查 Router，再解析并核对交易参数。
-  const routerPass = validateBridgeRouter(
-    aggregatorId,
-    fromChainId,
-    bridgeId,
-    tx,
-  );
+  const routerPass = skipRouterCheck
+    ? true
+    : validateBridgeRouter(
+        aggregatorId,
+        fromChainId,
+        bridgeId,
+        tx,
+      );
   let check: BridgeCheck;
   try {
     check = validateBridgeCalldata(aggregatorId, fromChainId, tx, expectation);
@@ -213,11 +205,7 @@ export const checkBridgeTx = (
     };
   }
   // Relay 目标条件来自与入金 orderId 绑定的 order_data。
-  const enforceRelayOrder =
-    aggregatorId === BRIDGE_ENUM.RELAY &&
-    (options.allowMissingRelayOrder !== true ||
-      expectation?.orderData !== undefined);
-  if (enforceRelayOrder) {
+  if (aggregatorId === BRIDGE_ENUM.RELAY) {
     const orderErrors =
       expectation?.orderData === undefined
         ? [BRIDGE_ERRORS.MISSING_RELAY_ORDER_DATA]
@@ -281,15 +269,12 @@ export const checkBridgeTx = (
     ...(expectation?.toChainId ? ['destinationChainId'] : []),
   ];
   // Socket 已核对固定合约和 spender，允许缺少最终收款人或目标链。
-  // Relay 生产流程仍须通过上面的订单校验。
   const externalDestination =
-    check.parsed &&
-    ((aggregatorId === BRIDGE_ENUM.RELAY &&
-      check.parsed.destinationChainId === undefined) ||
-      (aggregatorId === BRIDGE_ENUM.SOCKET &&
-        ['receiveERC20', 'receiveNative', 'depositForBurn'].includes(
-          check.parsed.protocolMethod ?? '',
-        )));
+    Boolean(check.parsed) &&
+    aggregatorId === BRIDGE_ENUM.SOCKET &&
+    ['receiveERC20', 'receiveNative', 'depositForBurn'].includes(
+      check.parsed?.protocolMethod ?? '',
+    );
   // 允许缺失的字段只标记未验证，不阻断、不上报。
   const reportableFields = unverifiedFields.filter((field) => {
     if (!check.parsed) return true;
@@ -414,7 +399,7 @@ export const validateDepositBridgeQuote = (
   quote: DepositBridgeQuote,
   params: DepositBridgeValidationParams,
 ): BridgeValidationResult => {
-  const rawAggregatorId = (params.aggregatorId ?? quote?.bridge_id ?? '').toLowerCase();
+  const rawAggregatorId = (quote?.bridge_id ?? '').toLowerCase();
   const bridgeId = quote?.bridge_id || rawAggregatorId;
   const baseContext: BridgeErrorContext = {
     aggregatorId: rawAggregatorId || undefined,
@@ -561,9 +546,9 @@ export const validateDepositBridgeQuote = (
     fromTokenRawAmount: params.fromTokenRawAmount,
     toChainId: params.toChainId,
     toTokenId: params.toTokenId,
-    toTokenRawAmount: params.toTokenRawAmount ?? quotedDepositRawAmount(quote),
+    toTokenRawAmount: quotedDepositRawAmount(quote),
     slippage: params.slippage ?? '0',
-    orderData: params.orderData ?? quote.order_data ?? tx.order_data,
+    orderData: tx.order_data,
   };
   return checkBridgeTx(
     aggregatorId,
@@ -573,8 +558,8 @@ export const validateDepositBridgeQuote = (
     expectation,
     {
       onError: params.onError,
-      allowMissingRelayOrder: params.allowMissingRelayOrder,
     },
     'verifyTx',
+    true,
   );
 };

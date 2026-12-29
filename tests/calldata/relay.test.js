@@ -1,7 +1,7 @@
 import { hashRelayOrder as hash } from '../helpers/relay.js';
 import { readFixture } from '../helpers/fixtures.js';
 import { describe, expect, jest, test } from '@jest/globals';
-import { buildTx, decodeBridgeCalldata, getQuoteListWithTx, validateBridgeTx } from '../../dist/index.js';
+import { buildTx, decodeBridgeCalldata, validateBridgeTx } from '../../dist/index.js';
 import { expectCalldataError } from '../helpers/assert-validation-error.js';
 import { providerHistoryResponse } from '../helpers/history.js';
 
@@ -168,18 +168,22 @@ describe('Relay destination terms are bound to local intent', () => {
     } })).rejects.toMatchObject({ error_code: 'BRIDGE_TO_TOKEN_MISMATCH' });
   });
 
-  test('quote-list builds use the quote amount and filter destination failures', async () => {
+  test('quote-list builds use the quote amount and reject destination failures', async () => {
     const bad = freshOrder();
     bad.output.payments[0].minimumAmount = '1';
-    const quotes = ['good', 'bad'].map((cache) => ({ bridge_id: 'relay', quote_key: { cache },
-      to_token_raw_amount_hex_str: '0x' + BigInt(params.toTokenRawAmount).toString(16) }));
+    const quoteParams = {
+      ...fixture.params,
+      bridgeId: 'relay',
+      toTokenRawAmount: params.toTokenRawAmount,
+    };
     const onError = jest.fn();
-    const result = await getQuoteListWithTx('relay', { ...fixture.params, onError }, {
-      getBridgeQuoteListV2: async () => quotes,
+    const api = {
       buildBridgeTx: async ({ quote_key }) => txFor(JSON.parse(quote_key).cache === 'bad' ? bad : original),
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0].quote_key.cache).toBe('good');
+    };
+    await expect(buildTx('relay', { ...quoteParams, quoteKey: { cache: 'good' }, onError }, api))
+      .resolves.toEqual(txFor(original));
+    await expect(buildTx('relay', { ...quoteParams, quoteKey: { cache: 'bad' }, onError }, api))
+      .rejects.toMatchObject({ error_code: 'BRIDGE_MIN_RECEIVE_MISMATCH' });
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0][0].errors[0].error_code).toBe('BRIDGE_MIN_RECEIVE_MISMATCH');
   });

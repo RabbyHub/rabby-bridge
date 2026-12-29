@@ -2,7 +2,7 @@ import { readFixture } from './helpers/fixtures.js';
 import { describe, expect, jest, test } from '@jest/globals';
 import {
   BRIDGE_ERRORS, InvalidBridgeContractError, InvalidBridgeCalldataError, toBridgeErrorReport,
-  buildTx, getQuote, getQuoteListWithTx, getBridgeRouter, validateBridgeCalldata, validateBridgeQuote, validateBridgeTx,
+  buildTx, getQuote, getBridgeRouter, validateBridgeCalldata, validateBridgeQuote, validateBridgeTx,
 } from '../dist/index.js';
 import { expectCalldataError } from './helpers/assert-validation-error.js';
 
@@ -110,11 +110,14 @@ describe('transaction validation always enforces required checks', () => {
     for (const error of failures(onError)) expect(error).not.toHaveProperty('lite');
   });
 
-  test('filters strict calldata failures and reports each transaction only once', async () => {
+  test('reports strict calldata failures once on build', async () => {
     const onError = jest.fn();
     const quote = { bridge_id: 'across', quote_key: {}, to_token_raw_amount_hex_str: '0x970fe0' };
     const api = { getBridgeQuoteListV2: async () => [quote], buildBridgeTx: async () => ({ ...tx, data: '0xdeadbeef' }) };
-    await expect(getQuoteListWithTx('across', { ...params, onError }, api)).resolves.toEqual([]);
+    const quotes = await getQuote('across', { ...params, onError }, api);
+    expect(quotes).toEqual([quote]);
+    await expect(buildTx('across', { ...params, quoteKey: quote.quote_key, onError }, api))
+      .rejects.toBeInstanceOf(InvalidBridgeCalldataError);
     expect(onError).toHaveBeenCalledTimes(1);
     expect(failures(onError)[0]).toMatchObject({ pass: false, blocking: true });
   });
@@ -124,14 +127,15 @@ describe('transaction validation always enforces required checks', () => {
       { buildBridgeTx: async () => ({ ...tx, data: '0xdeadbeef' }) })).rejects.toBeInstanceOf(InvalidBridgeCalldataError);
   });
 
-  test('filters both calldata and spender failures', async () => {
+  test('filters spender failures and rejects calldata failures', async () => {
     const onError = jest.fn();
     const kept = { bridge_id: 'across', quote_key: { quote_id: 'backend' }, to_token_raw_amount_hex_str: '0x970fe0' };
     const rejected = { ...kept, approve_contract_id: other };
     const sourceTx = { ...tx, data: '0xdeadbeef' };
     const api = { getBridgeQuoteListV2: async () => [kept, rejected], buildBridgeTx: jest.fn(async () => sourceTx) };
-    await expect(getQuoteListWithTx('across', { ...params, onError }, api))
-      .resolves.toEqual([]);
+    await expect(getQuote('across', { ...params, onError }, api)).resolves.toEqual([kept]);
+    await expect(buildTx('across', { ...params, quoteKey: kept.quote_key, onError }, api))
+      .rejects.toBeInstanceOf(InvalidBridgeCalldataError);
     expect(api.buildBridgeTx).toHaveBeenCalledTimes(1);
     expect(failures(onError)).toEqual(expect.arrayContaining([
       expect.objectContaining({ error_code: BRIDGE_ERRORS.SPENDER_NOT_ALLOWED.error_code }),
@@ -191,8 +195,8 @@ describe('transaction validation always enforces required checks', () => {
 
   test('reports aggregators without a parser instead of silently counting them as covered', () => {
     const onError = jest.fn();
-    const error = expectCalldataError(() => validateBridgeTx('near_intents', 'eth', 'near_intents',
-      { ...tx, data: '0xdeadbeef' }, params, { onError }));
+    const error = expectCalldataError(() => validateBridgeTx('bungee', 'eth', 'bungee',
+      { ...tx, to: getBridgeRouter('bungee', 'eth'), data: '0xdeadbeef' }, params, { onError }));
     expect(error.errors[0]).toMatchObject({ pass: false, routerPass: true, fromPass: false, toPass: false, receiverPass: false });
     expect(failures(onError)).toEqual(expect.arrayContaining([
       expect.objectContaining({ error_code: BRIDGE_ERRORS.UNSUPPORTED_CALLDATA_AGGREGATOR.error_code, blocking: true }),
@@ -264,33 +268,36 @@ describe('transaction validation always enforces required checks', () => {
 
   test.each(['relay', 'socket'])('%s uses backend results without touching a legacy provider client', async (provider) => {
     const data = readFixture(provider === 'relay' ? 'providers/relay/quote-v2.json' : 'providers/socket/quote-v3.json');
-    const sourceTx = provider === 'relay' ? data.tx : data.cases[0].tx;
+    const orderData = provider === 'relay' ? data.response.protocol.v2.orderData : undefined;
+    const sourceTx = provider === 'relay' ? { ...data.tx, order_data: orderData } : data.cases[0].tx;
     const bridgeId = provider === 'relay' ? 'relay' : data.cases[0].bridgeId;
+    const intent = provider === 'relay'
+      ? { ...data.params, bridgeId, toTokenRawAmount: orderData.output.payments[0].expectedAmount, orderData }
+      : { ...data.params, bridgeId };
     const quote = { bridge_id: bridgeId, quote_key: { quote_id: 'backend-selection' }, to_token_raw_amount_hex_str: '0x100' };
-    const providerClient = { captureContext: jest.fn(), getQuotes: jest.fn(), buildTx: jest.fn(), verifyTx: jest.fn() };
     const onError = jest.fn();
     const api = { getBridgeQuoteListV2: jest.fn(async () => [quote]), buildBridgeTx: jest.fn(async () => sourceTx) };
-    await expect(getQuoteListWithTx(provider, { ...data.params, providerClient, onError, allowMissingRelayOrder: true }, api))
-      .resolves.toEqual([{ ...quote, tx: sourceTx }]);
-    for (const fn of Object.values(providerClient)) expect(fn).not.toHaveBeenCalled();
+    await expect(getQuote(provider, { ...intent, onError }, api)).resolves.toEqual([quote]);
+    await expect(buildTx(provider, { ...intent, quoteKey: quote.quote_key, onError }, api)).resolves.toBe(sourceTx);
     expect(onError).not.toHaveBeenCalled();
-    const check = validateBridgeTx(provider, data.params.fromChainId, bridgeId, sourceTx, data.params, { onError, allowMissingRelayOrder: true });
-    expect(check).toMatchObject({ pass: true, fromPass: true, toPass: false, receiverPass: false, errors: [] });
-    expect(check.unverifiedFields).toContain('receiver');
+    const check = validateBridgeTx(provider, data.params.fromChainId, bridgeId, sourceTx, intent, { onError });
+    if (provider === 'relay') {
+      expect(check).toMatchObject({ pass: true, fromPass: true, toPass: true, receiverPass: true, errors: [] });
+    } else {
+      expect(check).toMatchObject({ pass: true, fromPass: true, toPass: false, receiverPass: false, errors: [] });
+      expect(check.unverifiedFields).toContain('receiver');
+    }
     expect(toBridgeErrorReport(check)).toBeUndefined();
     expect(onError).not.toHaveBeenCalled();
   });
 
   test('LayerSwap performs no external lookup', async () => {
     const data = readFixture('providers/layerswap/pending.json');
-    const providerClient = { captureContext: jest.fn(), verifyLayerSwapTx: jest.fn() };
     const onError = jest.fn();
     const intent = { userAddress: data.tx.from, fromChainId: 'eth', fromTokenId: data.expected.sourceToken,
       fromTokenRawAmount: data.expected.sourceAmount, toChainId: 'arb', toTokenId: data.expected.outputToken,
-      slippage: '0.01', bridgeId: 'layerswap', providerClient, onError };
+      slippage: '0.01', bridgeId: 'layerswap', onError };
     await expect(buildTx('lifi', intent, { buildBridgeTx: async () => data.tx })).resolves.toBe(data.tx);
-    expect(providerClient.captureContext).not.toHaveBeenCalled();
-    expect(providerClient.verifyLayerSwapTx).not.toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
     const check = validateBridgeTx('lifi', 'eth', 'layerswap', data.tx, intent);
     expect(check).toMatchObject({ pass: true, fromPass: true, toPass: false, receiverPass: true,
@@ -298,9 +305,10 @@ describe('transaction validation always enforces required checks', () => {
   });
 
   test('throwing reporters cannot veto skipped checks', async () => {
-    const data = readFixture('providers/relay/quote-v2.json');
+    const data = readFixture('providers/socket/quote-v3.json');
+    const item = data.cases.find((entry) => entry.bridgeId === 'cctp-v2');
     const onError = () => { throw new Error('reporter'); };
-    await expect(buildTx('relay', { ...data.params, bridgeId: 'relay', onError, allowMissingRelayOrder: true }, { buildBridgeTx: async () => data.tx }))
-      .resolves.toBe(data.tx);
+    await expect(buildTx('socket', { ...data.params, bridgeId: item.bridgeId, onError }, { buildBridgeTx: async () => item.tx }))
+      .resolves.toBe(item.tx);
   });
 });

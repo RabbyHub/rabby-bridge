@@ -3,13 +3,11 @@ import { describe, expect, jest, test } from '@jest/globals';
 import {
   BRIDGE_ERRORS,
   BridgeError,
-  InvalidBridgeProviderError,
   buildTx,
   decodeBridgeCalldata,
   decodeBridgeCalldataResult,
   getBridgeRouter,
   getQuote,
-  getQuoteListWithTx,
   validateBridgeCalldata,
   validateBridgeTx,
   toBridgeErrorReport,
@@ -93,25 +91,25 @@ describe('structured bridge failures', () => {
     expect(check.error_code).toBe(check.errors[0].error_code);
   });
 
-  test('reports both rejected quotes and rejected builds without changing list filtering', async () => {
+  test('reports both rejected quotes and rejected builds without changing validation', async () => {
     const onError = jest.fn();
     const api = {
       getBridgeQuoteListV2: async () => [
         { bridge_id: 'bad-spender', approve_contract_id: other },
-        { bridge_id: 'bad-router', to_token_raw_amount_hex_str: '0x970fe0' },
       ],
-      buildBridgeTx: async () => ({ ...tx, to: other }),
+      buildBridgeTx: async () => ({ ...tx, data: '0xdeadbeef' }),
     };
-    await expect(getQuoteListWithTx('across', { ...params, onError }, api)).resolves.toEqual([]);
+    await expect(getQuote('across', { ...params, onError }, api)).resolves.toEqual([]);
+    await expect(buildTx('across', { ...params, onError }, api)).rejects.toThrow();
     expect(onError.mock.calls.map(([report]) => report.error_code)).toEqual([
-      BRIDGE_ERRORS.SPENDER_NOT_ALLOWED.error_code, BRIDGE_ERRORS.ROUTER_NOT_ALLOWED.error_code,
+      BRIDGE_ERRORS.SPENDER_NOT_ALLOWED.error_code, BRIDGE_ERRORS.UNSUPPORTED_METHOD.error_code,
     ]);
     expect(onError.mock.calls[0][0].errors[0]).toMatchObject({ operation: 'getQuote', bridgeId: 'unknown' });
-    expect(onError.mock.calls[1][0].errors[0]).toMatchObject({ operation: 'buildTx', bridgeId: 'unknown' });
+    expect(onError.mock.calls[1][0].errors[0]).toMatchObject({ operation: 'buildTx', bridgeId: 'across' });
     const report = JSON.stringify(onError.mock.calls);
     expect(report).not.toContain(user);
     expect(report).not.toContain(other);
-    await expect(getQuoteListWithTx('across', { ...params, onError: () => { throw new Error('reporter failed'); } }, api))
+    await expect(getQuote('across', { ...params, onError: () => { throw new Error('reporter failed'); } }, api))
       .resolves.toEqual([]);
   });
 
@@ -121,15 +119,6 @@ describe('structured bridge failures', () => {
       { ...relay.params, orderData }));
     expect(error).toMatchObject({ error_code: BRIDGE_ERRORS.RELAY_ORDER_HASH_MISMATCH.error_code,
       stage: 'provider_response' });
-  });
-
-  test('preserves the exported provider error class and sanitized report', () => {
-    const error = new InvalidBridgeProviderError('relay', 'private response');
-    expect(error).toBeInstanceOf(BridgeError);
-    expect(error.reason).toBe('private response');
-    expect(error.toJSON()).toMatchObject({ name: 'InvalidBridgeProviderError',
-      error_code: BRIDGE_ERRORS.INVALID_RESPONSE.error_code });
-    expect(JSON.stringify(error.toJSON())).not.toContain('private response');
   });
 
   test('sanitizes backend exceptions', async () => {

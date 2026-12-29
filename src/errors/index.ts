@@ -17,7 +17,6 @@ export type BridgeErrorContext = {
   chainId?: string;
   toChainId?: string;
   bridgeId?: string;
-  provider?: string;
   method?: string;
   selector?: string;
   routerSelector?: string;
@@ -34,10 +33,9 @@ export type BridgeErrorContext = {
   abiBufferBytes?: number;
   commandByte?: number;
   commandCount?: number;
-  requestKind?: 'relay_chains' | 'relay_quote' | 'socket_quote' | 'layerswap_orders' | 'backend_quote' | 'backend_build';
-  operation?: 'getQuote' | 'buildTx' | 'verifyTx' | 'verifyLayerSwapTx';
+  requestKind?: 'backend_quote' | 'backend_build';
+  operation?: 'getQuote' | 'buildTx' | 'verifyTx';
   unverifiedFields?: string[];
-  httpStatus?: number;
 };
 export type BridgeErrorDetail = BridgeErrorDefinition & BridgeErrorContext;
 
@@ -63,20 +61,9 @@ export class BridgeError extends Error {
 
   toJSON() {
     const errors = (this.errors.length ? this.errors : [BRIDGE_ERRORS.UNKNOWN]).map(sanitizeBridgeError);
-    const name = ['BridgeError', 'InvalidBridgeCalldataError', 'InvalidBridgeContractError', 'InvalidBridgeProviderError'].includes(this.name)
+    const name = ['BridgeError', 'InvalidBridgeCalldataError', 'InvalidBridgeContractError'].includes(this.name)
       ? this.name : 'BridgeError';
     return { name, error_code: errors[0].error_code, stage: errors[0].stage, errors };
-  }
-}
-
-/** Retained for consumers importing the public error class. */
-export class InvalidBridgeProviderError extends BridgeError {
-  readonly reason: string;
-  constructor(public readonly provider: string, error: BridgeErrorDefinition | BridgeError | string) {
-    super(BRIDGE_ERRORS.INVALID_RESPONSE, { provider }, error instanceof BridgeError ? error.errors : [typeof error === 'string' ? BRIDGE_ERRORS.INVALID_RESPONSE : error]);
-    this.reason = typeof error === 'string' ? error : this.message;
-    this.message = `Bridge provider validation failed for ${provider}: ${this.reason}`;
-    this.name = 'InvalidBridgeProviderError';
   }
 }
 

@@ -53,15 +53,10 @@ describe('bridge allowlists', () => {
     expect(isSupportedBridgeAggregator('unknown')).toBe(false);
 
     expect(isSupportedBridgeChain(BRIDGE_ENUM.LIFI, 'eth')).toBe(true);
-    expect(isSupportedBridgeChain(BRIDGE_ENUM.NEAR_INTENTS, 'bera')).toBe(true);
-    expect(isSupportedBridgeChain(BRIDGE_ENUM.NEAR_INTENTS, 'not-a-chain')).toBe(
-      false
-    );
   });
 
   test('exposes merged supported chain lists', () => {
     expect(BRIDGE_SUPPORT_CHAINS[BRIDGE_ENUM.LIFI]).toContain(CHAINS_ENUM.ETH);
-    expect(BRIDGE_SUPPORT_CHAINS[BRIDGE_ENUM.NEAR_INTENTS]).toContain('BERA');
     expect(ALL_SUPPORTED_BRIDGE_CHAINS).toContain('BERA');
     expect(ALL_SUPPORTED_BRIDGE_CHAINS).toContain(CHAINS_ENUM.ETH);
   });
@@ -73,7 +68,6 @@ describe('bridge allowlists', () => {
     expect(getBridgeRouter(BRIDGE_ENUM.LIFI, CHAINS_ENUM.ETH)).toBe(
       expectedLifiEth
     );
-    expect(getBridgeSpender(BRIDGE_ENUM.NEAR_INTENTS, 'eth')).toBeUndefined();
     expect(getBridgeRouter(BRIDGE_ENUM.LIFI, 'not-a-chain')).toBeUndefined();
   });
 
